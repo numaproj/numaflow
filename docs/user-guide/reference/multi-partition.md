@@ -23,7 +23,7 @@ spec:
 
 ## Effect on limits
 
-The `readBatchSize` and `concurrency` limits apply per buffer, so a vertex's in-flight
-message ceiling scales with its partition count and its number of incoming edges. Review
+The `readBatchSize` and `concurrency` limits apply per [buffer](../../specifications/edges-buffers-buckets.md#buffers), so a vertex's in-flight
+message ceiling scales with its partition count and its number of incoming [edges](../../specifications/edges-buffers-buckets.md#edges). Review
 [Multiple partitions and joins](pipeline-tuning.md#multiple-partitions-and-joins) when
 increasing partitions on a vertex with a non-default `concurrency`.
