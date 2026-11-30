@@ -2293,10 +2293,15 @@ mod tests {
             exponential_buckets_range(100.0, 60000000.0 * 20.0, LATENCY_HISTOGRAM_BUCKETS)
                 .collect();
         assert_eq!(buckets.len(), LATENCY_HISTOGRAM_BUCKETS as usize);
-        assert!((buckets[0] - 100.0).abs() < 1e-6);
-        assert!((buckets[buckets.len() - 1] - 60000000.0 * 20.0).abs() < 1.0);
+        let first = buckets.first().expect("Expected first bucket");
+        let last = buckets.last().expect("Expected last bucket");
+        assert!((first - 100.0).abs() < 1e-6);
+        assert!((last - 60000000.0 * 20.0).abs() < 1.0);
         for pair in buckets.windows(2) {
-            let ratio = pair[1] / pair[0];
+            let [lower, upper] = pair else {
+                panic!("windows(2) yields pairs");
+            };
+            let ratio = upper / lower;
             assert!(ratio <= 1.8, "bucket growth factor {ratio} exceeds 1.8");
         }
     }
