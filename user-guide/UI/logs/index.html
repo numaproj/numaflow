@@ -5669,20 +5669,20 @@
 
 
 <h1 id="logs-view">Logs View<a class="headerlink" href="#logs-view" title="Permanent link">&para;</a></h1>
-<p>The <strong>Logs View</strong> lets you inspect container logs for a vertex pod directly in the <strong>Pods View</strong>. After you select a pod and container, the <strong>Container Logs</strong> panel on the right shows logs from that container.</p>
+<p>The <strong>Logs View</strong> lets you inspect container logs for a vertex pod directly in the <strong><a href="../pods-view/">Pods View</a></strong>. After you select a pod and container, the <strong>Container Logs</strong> panel shows logs from that container.</p>
 <hr />
 <h2 id="navigating-to-container-logs">Navigating to Container Logs<a class="headerlink" href="#navigating-to-container-logs" title="Permanent link">&para;</a></h2>
 <p>Navigate to the <strong>Pods View</strong> tab after selecting the vertex.</p>
 <p><strong>Select a Pod</strong></p>
-<p>Select a pod by name from the <strong>Select a pod by name</strong> dropdown, or select a pod by resource using the CPU/Memory heat map.</p>
+<p>Click a pod chip in <strong>Fleet Health</strong>. Use the filters or search to find a pod.</p>
 <p><img alt="Select Pod" src="../../../assets/logs/select-pod.png" /></p>
 <p><strong>Select a Container</strong></p>
-<p>Choose a container from the <strong>Select a container</strong> section.</p>
-<p><img alt="Select Container" src="../../../assets/logs/select-container.png" /></p>
+<p>Choose a container from the <strong>Container</strong> chips. The <code>numa</code> container is selected by default.</p>
+<p><img alt="Select Container" src="../../../assets/pods-view/container-chips.png" /></p>
 <p><strong>View Logs</strong></p>
-<p>The <strong>Container Logs</strong> panel appears on the right. The header shows the title <strong>Container Logs</strong> and a badge with the short pod/container name (for example, <code>out-0/numa</code>). Hover the badge to see the full pod and container name.</p>
+<p>The <strong>Container Logs</strong> panel appears. The header shows the title <strong>Container Logs</strong> and a badge with the short pod/container name (for example, <code>cat-0/numa</code>). Hover the badge to see the full pod and container name.</p>
 <p><img alt="Pods View with Container Logs" src="../../../assets/logs/pods-view-logs-overview.png" /></p>
-<p>While logs are shown, you can still use the left sidebar to review <strong>Container Info</strong> and <strong>Pod Info</strong> (status, CPU, memory, restart count, and related details).</p>
+<p>While logs are shown, you can still review the <strong>Pod Overview</strong> and <strong>Container Overview</strong> cards on the right (status, CPU, memory, restart count, and related details).</p>
 <hr />
 <h2 id="toolbar-overview">Toolbar overview<a class="headerlink" href="#toolbar-overview" title="Permanent link">&para;</a></h2>
 <p>The logs toolbar is grouped into:</p>
@@ -5715,6 +5715,7 @@
 <ul>
 <li><strong>Pod</strong> and <strong>Container</strong> selectors appear at the top of the dialog so you can switch context without closing focus mode.</li>
 <li>All log toolbar controls remain available.</li>
+<li><strong>Copy View</strong> copies a link that reopens the focused logs with the same pod, container, and filters. See <a href="../overview/#copy-view">Copy View</a>.</li>
 </ul>
 <p>While focus mode is open, the inline panel shows <strong>Logs are open in the focused view</strong>.</p>
 <p>Click <strong>Exit focus</strong> (or the collapse icon) to return to the inline panel.</p>

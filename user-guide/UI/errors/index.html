@@ -4134,17 +4134,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#high-level-architecture" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        High-Level Architecture
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#simulating-an-error-in-the-transformer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5368,17 +5357,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#high-level-architecture" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        High-Level Architecture
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#simulating-an-error-in-the-transformer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5472,13 +5450,8 @@
 
 <h1 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h1>
 <p>The <strong>Numaflow UI</strong> provides an <strong>Errors Tab</strong> that lists the recent errors (up to 10 per container) that may have occurred in the user-defined function (UDF) code. This feature helps users quickly identify and debug application errors.</p>
+<p>The Errors Tab is available for both MonoVertex and pipeline vertices. The tab label shows the current error count (for example, <strong>Errors 3</strong>).</p>
 <p>In this guide, we will simulate a panic in a transformer and demonstrate how the errors are displayed in the Errors Tab for a monovertex.</p>
-<blockquote>
-<p><strong>Note</strong>: The Errors Tab and its related functionality are currently available only for MonoVertex. Support for Pipelines is planned for future releases.</p>
-</blockquote>
-<hr />
-<h2 id="high-level-architecture">High-Level Architecture<a class="headerlink" href="#high-level-architecture" title="Permanent link">&para;</a></h2>
-<p><img alt="High-Level Architecture" src="../../../assets/errors/errors-architecture.png" /></p>
 <hr />
 <h2 id="simulating-an-error-in-the-transformer">Simulating an Error in the Transformer<a class="headerlink" href="#simulating-an-error-in-the-transformer" title="Permanent link">&para;</a></h2>
 <p>To simulate an error, we will introduce a panic in the Go SDK for the transformer by modifying the <code>Transform</code> function. You can find the relevant code <a href="https://github.com/numaproj/numaflow-go/blob/main/examples/sourcetransformer/assign_event_time/main.go">here</a>.</p>

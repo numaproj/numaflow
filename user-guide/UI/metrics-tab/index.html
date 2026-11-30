@@ -4234,6 +4234,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#signal-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signal Tags
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5512,6 +5523,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#signal-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Signal Tags
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5765,6 +5787,7 @@
 <li><strong>metric_name</strong>: The actual name of the metric.</li>
 <li><strong>display_name</strong>: A user-friendly name for the metric. Avoid editing this for existing metrics.</li>
 <li><strong>metric_description</strong>: A detailed description of the metric, displayed as an info icon next to the metric name in the UI.</li>
+<li><strong>signal</strong>: (Optional) Links the metric to a card in the Pods View <a href="../pods-view/#vertex-health">vertex health</a> strip. See <a href="#signal-tags">Signal Tags</a>.</li>
 <li><strong>required_filters</strong>: Filters that must be included in the PromQL request body.</li>
 <li><strong>dimensions</strong>: Dimensions allow users to drill down into specific components, such as pods or containers, for more granular data.<ul>
 <li><strong>name</strong>: The name of the dimension (e.g., pod, vertex).</li>
@@ -5782,6 +5805,40 @@
 </li>
 </ol>
 <p>This structured configuration ensures flexibility and ease of use when visualizing and analyzing metrics in the Numaflow UI.</p>
+<h3 id="signal-tags">Signal Tags<a class="headerlink" href="#signal-tags" title="Permanent link">&para;</a></h3>
+<p>The <a href="../pods-view/#vertex-health">vertex health</a> cards in the Pods View find their metrics by the <code>signal</code> field. The default ConfigMap already sets these tags.</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>p99</code></td>
+<td><strong>Latency</strong> card value.</td>
+</tr>
+<tr>
+<td><code>stageRead</code>, <code>stageTransformer</code>, <code>stageUdf</code>, <code>stageSink</code>, <code>stageWrite</code>, <code>stageAck</code></td>
+<td><strong>Latency</strong> per-stage breakdown.</td>
+</tr>
+<tr>
+<td><code>drops</code>, <code>nacks</code>, <code>fallback</code></td>
+<td><strong>Message Outcomes</strong> card.</td>
+</tr>
+<tr>
+<td><code>critical</code></td>
+<td>Critical errors in the <strong>Errors</strong> card.</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="nt">metrics</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">metric_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">forwarder_processing_time_bucket</span>
+<span class="w">    </span><span class="nt">signal</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">p99</span>
+<span class="w">    </span><span class="nt">display_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Vertex Processing Time Latency</span>
+</code></pre></div>
+<p>If no metric has a given signal, the related card shows <code>Not configured</code>. If you rename or replace a metric, move its <code>signal</code> to the new metric. Only the first metric with a given signal for an object type is used.</p>
 <hr />
 <h2 id="explanation-with-an-example">Explanation with an Example<a class="headerlink" href="#explanation-with-an-example" title="Permanent link">&para;</a></h2>
 <p>The above configuration might seem complex at first glance. Let’s break it down with an example using the out-of-the-box metric <code>monovtx_processing_time_bucket</code>.</p>
@@ -5896,7 +5953,7 @@
 <p>Users can select a predefined time range or set a custom time range for their PromQL queries.</p>
 <p><img alt="Time Range" src="../../../assets/metrics/time-range.png" /></p>
 <h2 id="adding-custom-metrics">Adding Custom Metrics<a class="headerlink" href="#adding-custom-metrics" title="Permanent link">&para;</a></h2>
-<p>To add metrics not provided by Numaflow, follow the configuration patterns described above. For example, you can add a custom metric similar to the <code>pod_cpu_memory_utilization</code> pattern <a href="#current-configuration">here</a>.</p>
+<p>To add metrics not provided by Numaflow, follow the configuration patterns described above. For example, you can add a custom metric similar to the <code>pod_cpu_memory_utilization</code> pattern <a href="#current-configuration-snippet">here</a>.</p>
 
 
 
