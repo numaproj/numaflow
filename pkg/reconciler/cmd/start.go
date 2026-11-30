@@ -263,6 +263,13 @@ func Start(namespaced bool, managedNamespace string) {
 		logger.Fatalw("Unable to watch Services", zap.Error(err))
 	}
 
+	// Watch ISB Services, and enqueue the Vertices using one when it turns healthy
+	if err := vertexController.Watch(source.Kind(mgr.GetCache(), &dfv1.InterStepBufferService{},
+		handler.TypedEnqueueRequestsFromMapFunc(vertexctrl.VerticesUsingISBSvc(mgr.GetClient())),
+		vertexctrl.ISBSvcTurnedHealthy())); err != nil {
+		logger.Fatalw("Unable to watch ISB Services", zap.Error(err))
+	}
+
 	// MonoVertex controller
 	mvtxAutoscaler := mvtxscaling.NewScaler(mgr.GetClient(), mvtxscaling.WithWorkers(20))
 	monoVertexController, err := controller.New(dfv1.ControllerMonoVertex, mgr, controller.Options{
