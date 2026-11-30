@@ -163,10 +163,10 @@ These metrics are emitted by pipeline vertex pods for Inter-Step Buffer operatio
 |-------------------------|-------------|-------------------------------------------|-----------------------------------------------------------|
 | `isb_read_error_total`  | Counter     | `buffer=<buffer-name>`, `reason=<reason>` | Total number of ISB read errors                           |
 | `isb_write_error_total` | Counter     | `buffer=<buffer-name>`, `reason=<reason>` | Total number of ISB write errors                          |
-| `isb_read_time_total`   | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB read operations, in microseconds  |
-| `isb_write_time_total`  | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB write operations, in microseconds |
-| `isb_ack_time_total`    | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB ack operations, in microseconds   |
-| `isb_nack_time_total`   | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB nack operations, in microseconds  |
+| `isb_read_time`         | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB read operations, in microseconds  |
+| `isb_write_time`        | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB write operations, in microseconds |
+| `isb_ack_time`          | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB ack operations, in microseconds   |
+| `isb_nack_time`         | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB nack operations, in microseconds  |
 
 ## ISB Metrics (NATS JetStream)
 

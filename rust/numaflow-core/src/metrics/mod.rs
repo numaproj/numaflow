@@ -174,10 +174,10 @@ const REDUCE_PBQ_WRITE_TOTAL: &str = "pbq_write";
 const ISB_REGISTRY_PREFIX: &str = "isb";
 const ISB_READ_ERROR_TOTAL: &str = "read_error";
 const ISB_WRITE_ERROR_TOTAL: &str = "write_error";
-const ISB_READ_TIME_TOTAL: &str = "read_time_total";
-const ISB_WRITE_TIME_TOTAL: &str = "write_time_total";
-const ISB_ACK_TIME_TOTAL: &str = "ack_time_total";
-const ISB_NACK_TIME_TOTAL: &str = "nack_time_total";
+const ISB_READ_TIME: &str = "read_time";
+const ISB_WRITE_TIME: &str = "write_time";
+const ISB_ACK_TIME: &str = "ack_time";
+const ISB_NACK_TIME: &str = "nack_time";
 
 // jetstream isb processing times
 const JETSTREAM_ISB_READ_TIME_TOTAL: &str = "read_time_total";
@@ -1276,22 +1276,22 @@ impl PipelineMetrics {
             metrics.isb.write_error_total.clone(),
         );
         isb_registry.register(
-            ISB_READ_TIME_TOTAL,
+            ISB_READ_TIME,
             "Processing times of ISB read operations (100 microseconds to 2 minutes)",
             metrics.isb.read_time_total.clone(),
         );
         isb_registry.register(
-            ISB_WRITE_TIME_TOTAL,
+            ISB_WRITE_TIME,
             "Processing times of ISB write operations (100 microseconds to 2 minutes)",
             metrics.isb.write_time_total.clone(),
         );
         isb_registry.register(
-            ISB_ACK_TIME_TOTAL,
+            ISB_ACK_TIME,
             "Processing times of ISB ack operations (100 microseconds to 2 minutes)",
             metrics.isb.ack_time_total.clone(),
         );
         isb_registry.register(
-            ISB_NACK_TIME_TOTAL,
+            ISB_NACK_TIME,
             "Processing times of ISB nack operations (100 microseconds to 2 minutes)",
             metrics.isb.nack_time_total.clone(),
         );
