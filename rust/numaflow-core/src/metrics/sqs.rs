@@ -3,7 +3,7 @@ use prometheus_client::metrics::family::Family;
 use prometheus_client::metrics::histogram::Histogram;
 use std::sync::OnceLock;
 
-use super::{exponential_buckets_range, global_registry};
+use super::{LATENCY_HISTOGRAM_BUCKETS, exponential_buckets_range, global_registry};
 
 // SQS related metric configs
 const SQS_REGISTRY_PREFIX: &str = "sqs";
@@ -27,7 +27,13 @@ impl SQSMetrics {
         let metrics = Self {
             producer: SQSProducerMetrics {
                 publish_latency: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                    || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10)),
+                    || {
+                        Histogram::new(exponential_buckets_range(
+                            100.0,
+                            60000000.0 * 15.0,
+                            LATENCY_HISTOGRAM_BUCKETS,
+                        ))
+                    },
                 ),
                 publish_success: Family::<Vec<(String, String)>, Counter>::default(),
                 publish_failure: Family::<Vec<(String, String)>, Counter>::default(),
