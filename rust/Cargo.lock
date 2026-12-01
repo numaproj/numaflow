@@ -2213,22 +2213,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 
 [[package]]
-name = "lz4"
-version = "1.28.1"
+name = "lz4rip"
+version = "0.12.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a20b523e860d03443e98350ceaac5e71c6ba89aea7d960769ec3ce37f4de5af4"
+checksum = "87a3a2f26e1cadd70f03e4345a948fe7bb784cb21c5580c8c7f1d5dcd4981940"
 dependencies = [
- "lz4-sys",
+ "lz4rip-core",
+ "lz4rip-decode",
+ "lz4rip-encode",
+ "twox-hash",
 ]
 
 [[package]]
-name = "lz4-sys"
-version = "1.11.1+lz4-1.10.0"
+name = "lz4rip-core"
+version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bd8c0d6c6ed0cd30b3652886bb8711dc4bb01d637a68105a3d5158039b418e6"
+checksum = "c906b1ea9131b65d6f8140041729fd62cd6603fdac6ee72a3f57ff605afb28fc"
+
+[[package]]
+name = "lz4rip-decode"
+version = "0.11.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0972ce28f78ff39ac9c895d5c291f0a6569bd170cc6c8e464504ecb0401215a0"
 dependencies = [
- "cc",
- "libc",
+ "lz4rip-core",
+]
+
+[[package]]
+name = "lz4rip-encode"
+version = "0.10.24"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e58c14ae0462c72a4c5cda9f9721873721a967775fe3eac1d84c487c0d3e941"
+dependencies = [
+ "lz4rip-core",
 ]
 
 [[package]]
@@ -2517,7 +2534,7 @@ dependencies = [
  "hyper-util",
  "k8s-openapi",
  "kube",
- "lz4",
+ "lz4rip",
  "numaflow 0.5.0 (git+https://github.com/numaproj/numaflow-rs?rev=128dedad7ed3ccafc40ef23f9530a27be3ddfd0f)",
  "numaflow-http",
  "numaflow-kafka",
@@ -4978,6 +4995,12 @@ dependencies = [
  "pin-project-lite",
  "tokio",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typenum"
