@@ -835,9 +835,10 @@ impl JetStreamISBMetrics {
     }
 }
 
-/// Number of buckets for latency histograms. Each edge is (max/min)^(1/(n-1)) times the
-/// previous one; with 30 buckets over 100us..20min that is ~1.75x, which bounds the
-/// interpolation error of `histogram_quantile` to roughly that factor.
+/// Bucket count for latency histograms, excluding the implicit +Inf bucket.
+/// 'exponential_buckets_range" places min and max at the ends and spaces the
+/// upper bounds exponentially, so each bound is (max/min)^(1/(count-1)) times
+/// the one before it. With 30 buckets over the widest range (100us..20min) that ratio is ~1.75.
 pub(crate) const LATENCY_HISTOGRAM_BUCKETS: u16 = 30;
 
 /// Exponential bucket distribution with range.
