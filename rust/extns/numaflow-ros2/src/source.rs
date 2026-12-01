@@ -21,7 +21,6 @@
 //! the caller, which lets numaflow-core decide whether to restart the
 //! source vertex.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -39,10 +38,12 @@ use crate::{Error, Result};
 /// The JetStream dedup window is 2 minutes by default.  After a restart the
 /// new pod begins at seq=1 again, but the epoch component is different, so
 /// `<new_epoch>:topic:1` ≠ `<old_epoch>:topic:1`.
+#[cfg(feature = "ros2")]
 static START_EPOCH_SECS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 
 #[cfg(feature = "ros2")]
-fn start_epoch() -> u64 {    *START_EPOCH_SECS.get_or_init(|| {
+fn start_epoch() -> u64 {
+    *START_EPOCH_SECS.get_or_init(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -187,14 +188,13 @@ mod actor_impl {
                         return;
                     }
                 };
-                let mut node =
-                    match r2r::Node::create(ctx, &node_name, &namespace) {
-                        Ok(n) => n,
-                        Err(e) => {
-                            let _ = sub_tx.send(Err(Error::Node(e.to_string())));
-                            return;
-                        }
-                    };
+                let mut node = match r2r::Node::create(ctx, &node_name, &namespace) {
+                    Ok(n) => n,
+                    Err(e) => {
+                        let _ = sub_tx.send(Err(Error::Node(e.to_string())));
+                        return;
+                    }
+                };
                 let sub = match node.subscribe_untyped(&topic_clone, QosProfile::default()) {
                     Ok(s) => s,
                     Err(e) => {
@@ -265,8 +265,7 @@ mod actor_impl {
             }
 
             let mut messages: Vec<Ros2Message> = Vec::with_capacity(self.batch_size);
-            let deadline =
-                tokio::time::timeout(self.read_timeout, std::future::pending::<()>());
+            let deadline = tokio::time::timeout(self.read_timeout, std::future::pending::<()>());
             tokio::pin!(deadline);
 
             let mut consecutive_errors: usize = 0;
@@ -551,10 +550,7 @@ mod tests {
         let result = source.read_messages().await;
         match result {
             Some(Err(Error::Other(msg))) => {
-                assert!(
-                    msg.contains("terminated"),
-                    "unexpected msg: {msg}"
-                );
+                assert!(msg.contains("terminated"), "unexpected msg: {msg}");
             }
             other => panic!("Expected Some(Err(Other(...))), got {other:?}"),
         }
@@ -597,11 +593,10 @@ mod tests {
                 .create_publisher::<RosString>(topic, r2r::QosProfile::default())
                 .unwrap();
             for i in 0..3u32 {
-                pub_
-                    .publish(&RosString {
-                        data: format!("hello {i}"),
-                    })
-                    .unwrap();
+                pub_.publish(&RosString {
+                    data: format!("hello {i}"),
+                })
+                .unwrap();
                 node.spin_once(Duration::from_millis(10));
             }
         }

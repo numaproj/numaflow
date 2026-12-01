@@ -11208,6 +11208,213 @@ of desired pods.
 
 </table>
 
+<h3 id="numaflow.numaproj.io/v1alpha1.Ros2Source">
+
+Ros2Source
+</h3>
+
+<p>
+
+(<em>Appears on:</em>
+<a href="#numaflow.numaproj.io/v1alpha1.Source">Source</a>)
+</p>
+
+<p>
+
+<p>
+
+Ros2Source represents the configuration of a ROS 2 topic source.
+</p>
+
+</p>
+
+<table>
+
+<thead>
+
+<tr>
+
+<th>
+
+Field
+</th>
+
+<th>
+
+Description
+</th>
+
+</tr>
+
+</thead>
+
+<tbody>
+
+<tr>
+
+<td>
+
+<code>topic</code></br> <em> string </em>
+</td>
+
+<td>
+
+<p>
+
+Topic is the ROS 2 topic to subscribe to, e.g. “/robot/telemetry”.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>msgType</code></br> <em> string </em>
+</td>
+
+<td>
+
+<p>
+
+MsgType is the ROS 2 message type of the topic,
+e.g. “sensor_msgs/msg/LaserScan”. It must match the type advertised by
+the publisher exactly; a mismatch results in no messages being delivered
+and no error being reported.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>nodeName</code></br> <em> string </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+NodeName is the name of the ROS 2 node Numaflow registers. Defaults to
+“numaflow_source”.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>namespace</code></br> <em> string </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+Namespace is the ROS 2 namespace of the registered node. Defaults to the
+root namespace.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>readTimeoutMs</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+ReadTimeoutMs is how long to wait for messages before returning an empty
+batch, in milliseconds. Defaults to 1000.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>batchSize</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+BatchSize is the maximum number of messages per read batch. Defaults to
+500.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>channelCapacity</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+ChannelCapacity is the capacity of the internal channel between the ROS
+spin thread and the async reader. Increase it for bursty publishers.
+Defaults to 256.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>silenceWarnAfterMs</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+SilenceWarnAfterMs emits a warning when no message has arrived for this
+many milliseconds, which helps detect silent failures such as discovery
+never completing. 0 or unset disables the warning.
+</p>
+
+</td>
+
+</tr>
+
+</tbody>
+
+</table>
+
 <h3 id="numaflow.numaproj.io/v1alpha1.SASL">
 
 SASL
@@ -13320,6 +13527,22 @@ JetStreamSource </a> </em>
 
 <code>sqs</code></br> <em>
 <a href="#numaflow.numaproj.io/v1alpha1.SqsSource"> SqsSource </a> </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>ros2</code></br> <em>
+<a href="#numaflow.numaproj.io/v1alpha1.Ros2Source"> Ros2Source </a>
+</em>
 </td>
 
 <td>

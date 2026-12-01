@@ -404,7 +404,9 @@ impl TryFrom<Box<numaflow_models::models::Ros2Source>> for SourceType {
         value: Box<numaflow_models::models::Ros2Source>,
     ) -> std::result::Result<Self, Self::Error> {
         if value.topic.trim().is_empty() {
-            return Err(Error::Config("ROS 2 source: 'topic' must not be empty".into()));
+            return Err(Error::Config(
+                "ROS 2 source: 'topic' must not be empty".into(),
+            ));
         }
         if value.msg_type.trim().is_empty() {
             return Err(Error::Config(
@@ -414,11 +416,11 @@ impl TryFrom<Box<numaflow_models::models::Ros2Source>> for SourceType {
         #[cfg(not(feature = "ros2"))]
         {
             let _ = value;
-            return Err(Error::Config(
+            Err(Error::Config(
                 "ROS 2 source: numaflow-core was compiled without the 'ros2' feature; \
                  rebuild with --features ros2"
                     .into(),
-            ));
+            ))
         }
         #[cfg(feature = "ros2")]
         {

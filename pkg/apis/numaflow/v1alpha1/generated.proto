@@ -1826,6 +1826,47 @@ message RollingUpdateStrategy {
   optional .k8s.io.apimachinery.pkg.util.intstr.IntOrString maxUnavailable = 1;
 }
 
+// Ros2Source represents the configuration of a ROS 2 topic source.
+message Ros2Source {
+  // Topic is the ROS 2 topic to subscribe to, e.g. "/robot/telemetry".
+  optional string topic = 1;
+
+  // MsgType is the ROS 2 message type of the topic, e.g. "sensor_msgs/msg/LaserScan".
+  // It must match the type advertised by the publisher exactly; a mismatch results in
+  // no messages being delivered and no error being reported.
+  optional string msgType = 2;
+
+  // NodeName is the name of the ROS 2 node Numaflow registers.
+  // Defaults to "numaflow_source".
+  // +optional
+  optional string nodeName = 3;
+
+  // Namespace is the ROS 2 namespace of the registered node.
+  // Defaults to the root namespace.
+  // +optional
+  optional string namespace = 4;
+
+  // ReadTimeoutMs is how long to wait for messages before returning an empty batch,
+  // in milliseconds. Defaults to 1000.
+  // +optional
+  optional int64 readTimeoutMs = 5;
+
+  // BatchSize is the maximum number of messages per read batch. Defaults to 500.
+  // +optional
+  optional int64 batchSize = 6;
+
+  // ChannelCapacity is the capacity of the internal channel between the ROS spin thread
+  // and the async reader. Increase it for bursty publishers. Defaults to 256.
+  // +optional
+  optional int64 channelCapacity = 7;
+
+  // SilenceWarnAfterMs emits a warning when no message has arrived for this many
+  // milliseconds, which helps detect silent failures such as discovery never completing.
+  // 0 or unset disables the warning.
+  // +optional
+  optional int64 silenceWarnAfterMs = 8;
+}
+
 message SASL {
   // SASL mechanism to use
   optional string mechanism = 1;
@@ -2141,6 +2182,9 @@ message Source {
 
   // +optional
   optional SqsSource sqs = 10;
+
+  // +optional
+  optional Ros2Source ros2 = 11;
 }
 
 message SqsSink {
