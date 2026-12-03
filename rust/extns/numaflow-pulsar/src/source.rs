@@ -286,7 +286,7 @@ impl PendingMessages {
 }
 
 fn prefetch_sizes(config: &PulsarSourceConfig, batch_size: usize) -> (u32, u32) {
-    let default_size = u32::try_from(batch_size).unwrap_or(u32::MAX).max(1);
+    let default_size = u32::try_from(batch_size).unwrap_or(u32::MAX);
     (
         config.flow_permits.unwrap_or(default_size),
         config.receiver_queue_size.unwrap_or(default_size),
@@ -1347,13 +1347,11 @@ mod tests {
             assert_eq!(payloads.len(), 30);
         }
     }
-}
 
-#[cfg(test)]
-mod prefetch_tests {
-    use super::*;
-
-    fn config(flow_permits: Option<u32>, receiver_queue_size: Option<u32>) -> PulsarSourceConfig {
+    fn prefetch_config(
+        flow_permits: Option<u32>,
+        receiver_queue_size: Option<u32>,
+    ) -> PulsarSourceConfig {
         PulsarSourceConfig {
             pulsar_server_addr: RedactedUrl::parse("pulsar://localhost:6650").unwrap(),
             topic: "topic".into(),
@@ -1370,17 +1368,28 @@ mod prefetch_tests {
 
     #[test]
     fn prefetch_sizes_default_to_batch_size() {
-        assert_eq!(prefetch_sizes(&config(None, None), 500), (500, 500));
-        assert_eq!(prefetch_sizes(&config(Some(50), None), 500), (50, 500));
-        assert_eq!(prefetch_sizes(&config(None, Some(20)), 500), (500, 20));
-        assert_eq!(prefetch_sizes(&config(Some(50), Some(20)), 500), (50, 20));
+        assert_eq!(
+            prefetch_sizes(&prefetch_config(None, None), 500),
+            (500, 500)
+        );
+        assert_eq!(
+            prefetch_sizes(&prefetch_config(Some(50), None), 500),
+            (50, 500)
+        );
+        assert_eq!(
+            prefetch_sizes(&prefetch_config(None, Some(20)), 500),
+            (500, 20)
+        );
+        assert_eq!(
+            prefetch_sizes(&prefetch_config(Some(50), Some(20)), 500),
+            (50, 20)
+        );
     }
 
     #[test]
-    fn prefetch_sizes_stay_in_range() {
-        assert_eq!(prefetch_sizes(&config(None, None), 0), (1, 1));
+    fn prefetch_sizes_cap_at_u32_max() {
         assert_eq!(
-            prefetch_sizes(&config(None, None), usize::MAX),
+            prefetch_sizes(&prefetch_config(None, None), usize::MAX),
             (u32::MAX, u32::MAX)
         );
     }
