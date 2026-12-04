@@ -172,6 +172,8 @@ pub mod retry_strategy;
 pub use self::retry_strategy::RetryStrategy;
 pub mod rolling_update_strategy;
 pub use self::rolling_update_strategy::RollingUpdateStrategy;
+pub mod ros2_source;
+pub use self::ros2_source::Ros2Source;
 pub mod sasl;
 pub use self::sasl::Sasl;
 pub mod sasl_plain;
