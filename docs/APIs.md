@@ -13329,6 +13329,22 @@ JetStreamSource </a> </em>
 
 </tr>
 
+<tr>
+
+<td>
+
+<code>zenoh</code></br> <em>
+<a href="#numaflow.numaproj.io/v1alpha1.ZenohSource"> ZenohSource </a>
+</em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+</td>
+
+</tr>
+
 </tbody>
 
 </table>
@@ -15978,6 +15994,174 @@ AccumulatorWindow </a> </em>
 <td>
 
 <em>(Optional)</em>
+</td>
+
+</tr>
+
+</tbody>
+
+</table>
+
+<h3 id="numaflow.numaproj.io/v1alpha1.ZenohSource">
+
+ZenohSource
+</h3>
+
+<p>
+
+(<em>Appears on:</em>
+<a href="#numaflow.numaproj.io/v1alpha1.Source">Source</a>)
+</p>
+
+<p>
+
+<p>
+
+ZenohSource represents the configuration of a Zenoh key-expression
+source.
+</p>
+
+</p>
+
+<table>
+
+<thead>
+
+<tr>
+
+<th>
+
+Field
+</th>
+
+<th>
+
+Description
+</th>
+
+</tr>
+
+</thead>
+
+<tbody>
+
+<tr>
+
+<td>
+
+<code>keyExpression</code></br> <em> string </em>
+</td>
+
+<td>
+
+<p>
+
+KeyExpression is the Zenoh key expression to subscribe to,
+e.g. “robot/sensor/<strong>”. Key expressions may contain wildcards
+(“\*”, “</strong>”) as defined by Zenoh.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>endpoint</code></br> <em> string </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+Endpoint is the Zenoh connect endpoint of the router or peer to join,
+e.g. “tcp/localhost:7447”. Defaults to “tcp/localhost:7447”.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>mode</code></br> <em> string </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+Mode is the role this node takes in the Zenoh topology: “client”, “peer”
+or “router”. Defaults to “client”.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>readTimeoutMs</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+ReadTimeoutMs is how long to wait for samples before returning an empty
+batch, in milliseconds. Defaults to 1000.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>batchSize</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+BatchSize is the maximum number of samples per read batch. Defaults to
+500.
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>channelCapacity</code></br> <em> int64 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+ChannelCapacity is the capacity of the internal channel between the
+Zenoh subscriber and the async reader. Increase it for bursty
+publishers. Defaults to 256.
+</p>
+
 </td>
 
 </tr>

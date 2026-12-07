@@ -2056,3 +2056,60 @@ func Test_validateSQSSource(t *testing.T) {
 		})
 	}
 }
+
+func Test_validateZenohSource(t *testing.T) {
+	tests := []struct {
+		name    string
+		zenoh   dfv1.ZenohSource
+		wantErr string
+	}{
+		{
+			name: "valid minimal",
+			zenoh: dfv1.ZenohSource{
+				KeyExpression: "robot/sensor/**",
+			},
+		},
+		{
+			name: "valid with all options",
+			zenoh: dfv1.ZenohSource{
+				KeyExpression:   "robot/sensor/**",
+				Endpoint:        "tcp/zenoh-router:7447",
+				Mode:            "client",
+				ReadTimeoutMs:   ptr.To[int64](1000),
+				BatchSize:       ptr.To[int64](100),
+				ChannelCapacity: ptr.To[int64](256),
+			},
+		},
+		{
+			name: "valid peer mode",
+			zenoh: dfv1.ZenohSource{
+				KeyExpression: "robot/**",
+				Mode:          "peer",
+			},
+		},
+		{
+			name:    "missing keyExpression is rejected",
+			zenoh:   dfv1.ZenohSource{},
+			wantErr: "keyExpression is required",
+		},
+		{
+			name: "invalid mode is rejected",
+			zenoh: dfv1.ZenohSource{
+				KeyExpression: "robot/**",
+				Mode:          "broker",
+			},
+			wantErr: "invalid mode",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateZenohSource(tt.zenoh)
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}

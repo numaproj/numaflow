@@ -22745,6 +22745,9 @@
         },
         "udsource": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.UDSource"
+        },
+        "zenoh": {
+          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ZenohSource"
         }
       },
       "type": "object"
@@ -23489,6 +23492,42 @@
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.SlidingWindow"
         }
       },
+      "type": "object"
+    },
+    "io.numaproj.numaflow.v1alpha1.ZenohSource": {
+      "description": "ZenohSource represents the configuration of a Zenoh key-expression source.",
+      "properties": {
+        "batchSize": {
+          "description": "BatchSize is the maximum number of samples per read batch. Defaults to 500.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "channelCapacity": {
+          "description": "ChannelCapacity is the capacity of the internal channel between the Zenoh subscriber and the async reader. Increase it for bursty publishers. Defaults to 256.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "endpoint": {
+          "description": "Endpoint is the Zenoh connect endpoint of the router or peer to join, e.g. \"tcp/localhost:7447\". Defaults to \"tcp/localhost:7447\".",
+          "type": "string"
+        },
+        "keyExpression": {
+          "description": "KeyExpression is the Zenoh key expression to subscribe to, e.g. \"robot/sensor/**\". Key expressions may contain wildcards (\"*\", \"**\") as defined by Zenoh.",
+          "type": "string"
+        },
+        "mode": {
+          "description": "Mode is the role this node takes in the Zenoh topology: \"client\", \"peer\" or \"router\". Defaults to \"client\".",
+          "type": "string"
+        },
+        "readTimeoutMs": {
+          "description": "ReadTimeoutMs is how long to wait for samples before returning an empty batch, in milliseconds. Defaults to 1000.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keyExpression"
+      ],
       "type": "object"
     },
     "io.numaproj.numaflow.v1alpha1.containerBuilder": {

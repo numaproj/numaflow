@@ -618,6 +618,29 @@ func validateSource(source dfv1.Source) error {
 		}
 	}
 
+	// Zenoh source validation
+	if source.Zenoh != nil {
+		if err := validateZenohSource(*source.Zenoh); err != nil {
+			return fmt.Errorf("invalid Zenoh source: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// validateZenohSource validates the Zenoh source configuration. The key
+// expression is required because subscribing to an empty selector fails at
+// session level at pod startup, and the mode must be one of the Zenoh
+// topology roles understood by the runtime.
+func validateZenohSource(zenoh dfv1.ZenohSource) error {
+	if zenoh.KeyExpression == "" {
+		return fmt.Errorf("keyExpression is required")
+	}
+	switch zenoh.Mode {
+	case "", "client", "peer", "router":
+	default:
+		return fmt.Errorf("invalid mode %q, must be one of \"client\", \"peer\" or \"router\"", zenoh.Mode)
+	}
 	return nil
 }
 

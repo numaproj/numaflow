@@ -8870,6 +8870,26 @@ spec:
                     required:
                     - container
                     type: object
+                  zenoh:
+                    properties:
+                      batchSize:
+                        format: int64
+                        type: integer
+                      channelCapacity:
+                        format: int64
+                        type: integer
+                      endpoint:
+                        type: string
+                      keyExpression:
+                        type: string
+                      mode:
+                        type: string
+                      readTimeoutMs:
+                        format: int64
+                        type: integer
+                    required:
+                    - keyExpression
+                    type: object
                 type: object
               streaming:
                 type: boolean
@@ -22467,6 +22487,26 @@ spec:
                           required:
                           - container
                           type: object
+                        zenoh:
+                          properties:
+                            batchSize:
+                              format: int64
+                              type: integer
+                            channelCapacity:
+                              format: int64
+                              type: integer
+                            endpoint:
+                              type: string
+                            keyExpression:
+                              type: string
+                            mode:
+                              type: string
+                            readTimeoutMs:
+                              format: int64
+                              type: integer
+                          required:
+                          - keyExpression
+                          type: object
                       type: object
                     tolerations:
                       items:
@@ -36058,6 +36098,26 @@ spec:
                               required:
                               - container
                               type: object
+                            zenoh:
+                              properties:
+                                batchSize:
+                                  format: int64
+                                  type: integer
+                                channelCapacity:
+                                  format: int64
+                                  type: integer
+                                endpoint:
+                                  type: string
+                                keyExpression:
+                                  type: string
+                                mode:
+                                  type: string
+                                readTimeoutMs:
+                                  format: int64
+                                  type: integer
+                              required:
+                              - keyExpression
+                              type: object
                           type: object
                         tolerations:
                           items:
@@ -45737,6 +45797,26 @@ spec:
                         type: object
                     required:
                     - container
+                    type: object
+                  zenoh:
+                    properties:
+                      batchSize:
+                        format: int64
+                        type: integer
+                      channelCapacity:
+                        format: int64
+                        type: integer
+                      endpoint:
+                        type: string
+                      keyExpression:
+                        type: string
+                      mode:
+                        type: string
+                      readTimeoutMs:
+                        format: int64
+                        type: integer
+                    required:
+                    - keyExpression
                     type: object
                 type: object
               toEdges:
