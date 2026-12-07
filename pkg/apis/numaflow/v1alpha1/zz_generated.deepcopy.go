@@ -1299,6 +1299,11 @@ func (in *JetStreamBufferService) DeepCopyInto(out *JetStreamBufferService) {
 		*out = new(string)
 		**out = **in
 	}
+	if in.External != nil {
+		in, out := &in.External, &out.External
+		*out = new(JetStreamConfig)
+		(*in).DeepCopyInto(*out)
+	}
 	return
 }
 
@@ -1318,6 +1323,11 @@ func (in *JetStreamConfig) DeepCopyInto(out *JetStreamConfig) {
 	if in.Auth != nil {
 		in, out := &in.Auth, &out.Auth
 		*out = new(NatsAuth)
+		(*in).DeepCopyInto(*out)
+	}
+	if in.TLS != nil {
+		in, out := &in.TLS, &out.TLS
+		*out = new(TLS)
 		(*in).DeepCopyInto(*out)
 	}
 	return

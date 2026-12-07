@@ -874,6 +874,13 @@ message JetStreamBufferService {
   // Enabling TLS might impact the performance
   // +optional
   optional bool tls = 12;
+
+  // External points this ISB Service at an existing NATS JetStream cluster instead of deploying one.
+  // When set, Numaflow does not create a StatefulSet for NATS, and all the other fields of
+  // this JetStream spec are ignored. "url" is required. "streamConfig" accepts the same YAML
+  // as "bufferConfig" and is merged with the default configuration in numaflow-controller-config.
+  // +optional
+  optional JetStreamConfig external = 13;
 }
 
 message JetStreamConfig {
@@ -887,6 +894,11 @@ message JetStreamConfig {
 
   // TLS enabled or not
   optional bool tlsEnabled = 4;
+
+  // TLS configuration for connecting to the JetStream service, such as a private CA.
+  // Setting it enables TLS.
+  // +optional
+  optional TLS tls = 5;
 }
 
 message JetStreamSource {

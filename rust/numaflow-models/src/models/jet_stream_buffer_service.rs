@@ -39,6 +39,8 @@ pub struct JetStreamBufferService {
     /// Whether encrypt the data at rest, defaults to false Enabling encryption might impact the performance, see https://docs.nats.io/running-a-nats-service/nats_admin/jetstream_admin/encryption_at_rest for the detail Toggling the value will impact encrypting/decrypting existing messages.
     #[serde(rename = "encryption", skip_serializing_if = "Option::is_none")]
     pub encryption: Option<bool>,
+    #[serde(rename = "external", skip_serializing_if = "Option::is_none")]
+    pub external: Option<Box<crate::models::JetStreamConfig>>,
     /// ImagePullSecrets is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this PodSpec. If specified, these secrets will be passed to individual puller implementations for them to use. For example, in the case of docker, only DockerConfig type secrets are honored. More info: https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod
     #[serde(rename = "imagePullSecrets", skip_serializing_if = "Option::is_none")]
     pub image_pull_secrets: Option<Vec<k8s_openapi::api::core::v1::LocalObjectReference>>,
@@ -109,6 +111,7 @@ impl JetStreamBufferService {
             dns_config: None,
             dns_policy: None,
             encryption: None,
+            external: None,
             image_pull_secrets: None,
             metadata: None,
             metrics_container_template: None,
