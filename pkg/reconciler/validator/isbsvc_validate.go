@@ -36,6 +36,9 @@ func ValidateInterStepBufferService(isbsvc *dfv1.InterStepBufferService) error {
 		return fmt.Errorf(`invalid spec: "spec.jetstream" needs to be specified`)
 	}
 	if x := isbsvc.Spec.JetStream; x != nil {
+		if x.IsExternal() {
+			return fmt.Errorf(`invalid spec: "spec.jetstream.external" is not supported yet`)
+		}
 		if x.Version == "" {
 			return fmt.Errorf(`invalid spec: "spec.jetstream.version" is not defined`)
 		}
