@@ -533,11 +533,23 @@ impl ReduceMetrics {
             window_processing_time:
                 Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
                     // 1ms to 60 minutes in microseconds
-                    || Histogram::new(exponential_buckets_range(1000.0, 3_600_000_000.0, 10)),
+                    || {
+                        Histogram::new(exponential_buckets_range(
+                            1000.0,
+                            3_600_000_000.0,
+                            LATENCY_HISTOGRAM_BUCKETS,
+                        ))
+                    },
                 ),
             pnf_process_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
                 // 1ms to 20 minutes in microseconds
-                || Histogram::new(exponential_buckets_range(1000.0, 1_200_000_000.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        1000.0,
+                        1_200_000_000.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             pbq_write_total: Family::<Vec<(String, String)>, Counter>::default(),
         }
@@ -617,22 +629,56 @@ impl PipelineForwarderMetrics {
             udf_write_total: Family::<Vec<(String, String)>, Counter>::default(),
             read_batch_size: Family::<Vec<(String, String)>, Gauge>::default(),
             read_processing_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 10.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 10.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             write_processing_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 20.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 20.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             ack_processing_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 10.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 10.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             nack_processing_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 10.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 10.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             udf_processing_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             e2e_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 20.0, 10))
+                Histogram::new(exponential_buckets_range(
+                    100.0,
+                    60000000.0 * 20.0,
+                    LATENCY_HISTOGRAM_BUCKETS,
+                ))
             }),
         }
     }
@@ -658,7 +704,11 @@ impl SourceForwarderMetrics {
             transformer_drop_total: Family::<Vec<(String, String)>, Counter>::default(),
             transformer_processing_time:
                 Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
         }
     }
@@ -690,14 +740,22 @@ impl SinkForwarderMetrics {
             fbsink_write_error_total: Family::<Vec<(String, String)>, Counter>::default(),
             fbsink_write_processing_time:
                 Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 20.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 20.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
             onsuccess_sink_write_total: Family::<Vec<(String, String)>, Counter>::default(),
             onsuccess_sink_write_bytes_total: Family::<Vec<(String, String)>, Counter>::default(),
             onsuccess_sink_write_error_total: Family::<Vec<(String, String)>, Counter>::default(),
             onsuccess_sink_write_processing_time:
                 Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 20.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 20.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
         }
     }
@@ -738,20 +796,50 @@ impl JetStreamISBMetrics {
             buffer_ack_pending: Family::<Vec<(String, String)>, Gauge>::default(),
 
             write_time_total: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 2.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 2.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             read_time_total: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 2.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 2.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             ack_time_total: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 2.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 2.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
             nack_time_total: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
-                || Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 2.0, 10)),
+                || {
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 2.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
+                },
             ),
         }
     }
 }
+
+/// Bucket count for latency histograms, excluding the implicit +Inf bucket.
+/// 'exponential_buckets_range" places min and max at the ends and spaces the
+/// upper bounds exponentially, so each bound is (max/min)^(1/(count-1)) times
+/// the one before it. With 30 buckets over the widest range (100us..20min) that ratio is ~1.75.
+pub(crate) const LATENCY_HISTOGRAM_BUCKETS: u16 = 30;
 
 /// Exponential bucket distribution with range.
 /// Creates `length` buckets, where the lowest bucket is `min` and the highest bucket is `max`.
@@ -790,28 +878,52 @@ impl MonoVtxMetrics {
             // timers
             // exponential buckets in the range 100 microseconds to 15 minutes
             e2e_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                Histogram::new(exponential_buckets_range(
+                    100.0,
+                    60000000.0 * 15.0,
+                    LATENCY_HISTOGRAM_BUCKETS,
+                ))
             }),
             read_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                Histogram::new(exponential_buckets_range(
+                    100.0,
+                    60000000.0 * 15.0,
+                    LATENCY_HISTOGRAM_BUCKETS,
+                ))
             }),
             ack_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                Histogram::new(exponential_buckets_range(
+                    100.0,
+                    60000000.0 * 15.0,
+                    LATENCY_HISTOGRAM_BUCKETS,
+                ))
             }),
             nack_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                Histogram::new(exponential_buckets_range(
+                    100.0,
+                    60000000.0 * 15.0,
+                    LATENCY_HISTOGRAM_BUCKETS,
+                ))
             }),
 
             transformer: TransformerMetrics {
                 time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
                 dropped_total: Family::<Vec<(String, String)>, Counter>::default(),
             },
 
             udf: UDFMetrics {
                 time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
                 errors_total: Family::<Vec<(String, String)>, Counter>::default(),
                 dropped_total: Family::<Vec<(String, String)>, Counter>::default(),
@@ -820,7 +932,11 @@ impl MonoVtxMetrics {
             sink: SinkMetrics {
                 write_total: Family::<Vec<(String, String)>, Counter>::default(),
                 time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
                 dropped_total: Family::<Vec<(String, String)>, Counter>::default(),
                 write_errors_total: Family::<Vec<(String, String)>, Counter>::default(),
@@ -829,14 +945,22 @@ impl MonoVtxMetrics {
             fb_sink: FallbackSinkMetrics {
                 write_total: Family::<Vec<(String, String)>, Counter>::default(),
                 time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
             },
 
             ons_sink: OnSuccessSinkMetrics {
                 write_total: Family::<Vec<(String, String)>, Counter>::default(),
                 time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
-                    Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 15.0, 10))
+                    Histogram::new(exponential_buckets_range(
+                        100.0,
+                        60000000.0 * 15.0,
+                        LATENCY_HISTOGRAM_BUCKETS,
+                    ))
                 }),
             },
         };
@@ -2154,6 +2278,48 @@ mod tests {
     #[should_panic(expected = "ExponentialBucketsRange min needs to be greater than 0")]
     fn test_exponential_buckets_range_negative_min() {
         let _ = exponential_buckets_range(-1.0, 100.0, 10).collect::<Vec<f64>>();
+    }
+
+    #[test]
+    fn test_latency_histogram_buckets_growth_factor() {
+        // widest latency range in use: 100us to 20 minutes, in microseconds
+        let buckets: Vec<f64> =
+            exponential_buckets_range(100.0, 60000000.0 * 20.0, LATENCY_HISTOGRAM_BUCKETS)
+                .collect();
+        assert_eq!(buckets.len(), LATENCY_HISTOGRAM_BUCKETS as usize);
+        let first = buckets.first().expect("Expected first bucket");
+        let last = buckets.last().expect("Expected last bucket");
+        assert!((first - 100.0).abs() < 1e-6);
+        assert!((last - 60000000.0 * 20.0).abs() < 1.0);
+        for pair in buckets.windows(2) {
+            let [lower, upper] = pair else {
+                panic!("windows(2) yields pairs");
+            };
+            let ratio = upper / lower;
+            assert!(ratio <= 1.8, "bucket growth factor {ratio} exceeds 1.8");
+        }
+    }
+
+    #[test]
+    fn test_latency_histogram_encoded_bucket_count() {
+        let mut registry = Registry::default();
+        let histogram = Histogram::new(exponential_buckets_range(
+            100.0,
+            60000000.0 * 15.0,
+            LATENCY_HISTOGRAM_BUCKETS,
+        ));
+        histogram.observe(1_000_000.0);
+        registry.register("test_latency", "test latency", histogram);
+
+        let mut buffer = String::new();
+        encode(&mut buffer, &registry).unwrap();
+
+        let bucket_lines = buffer
+            .lines()
+            .filter(|line| line.starts_with("test_latency_bucket{"))
+            .count();
+        // the explicit buckets plus the implicit +Inf bucket
+        assert_eq!(bucket_lines, LATENCY_HISTOGRAM_BUCKETS as usize + 1);
     }
 
     #[test]
