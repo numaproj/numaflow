@@ -1,3 +1,4 @@
+use std::mem::DropGuard;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -9,6 +10,7 @@ use numaflow_pb::clients::source::source_client::SourceClient;
 use numaflow_pb::clients::sourcetransformer::source_transform_client::SourceTransformClient;
 use prost_types::Timestamp;
 use tokio::net::UnixStream;
+use tokio::task::JoinHandle;
 use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 use tonic::Request;
@@ -266,32 +268,11 @@ pub(crate) async fn create_mapper_client(
     Ok((client, server_info))
 }
 
-/// Macro to create a guard that automatically aborts a task handle when dropped.
-#[macro_export]
-macro_rules! jh_abort_guard {
-    ($handle:expr) => {{
-        struct AbortGuard<T> {
-            handle: Option<JoinHandle<T>>,
-        }
-
-        impl<T> AbortGuard<T> {
-            fn new(handle: JoinHandle<T>) -> Self {
-                Self {
-                    handle: Some(handle),
-                }
-            }
-        }
-
-        impl<T> Drop for AbortGuard<T> {
-            fn drop(&mut self) {
-                if let Some(handle) = self.handle.take() {
-                    handle.abort();
-                }
-            }
-        }
-
-        AbortGuard::new($handle)
-    }};
+/// Returns a guard that aborts the task when the guard is dropped.
+pub(crate) fn abort_on_drop<T>(
+    handle: JoinHandle<T>,
+) -> DropGuard<JoinHandle<T>, fn(JoinHandle<T>)> {
+    DropGuard::new(handle, |handle| handle.abort())
 }
 
 #[cfg(test)]
