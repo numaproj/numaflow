@@ -321,15 +321,10 @@ mod tests {
             batch_size: 500,
             read_timeout: Duration::from_millis(100),
             watermark_handle: None,
-            isb_config: None,
         };
-        let js_reader = JetStreamReader::new(
-            stream.clone(),
-            context.clone(),
-            reader_components.isb_config.clone(),
-        )
-        .await
-        .unwrap();
+        let js_reader = JetStreamReader::new(stream.clone(), context.clone(), None)
+            .await
+            .unwrap();
 
         let js_reader: ISBReaderOrchestrator<crate::typ::WithoutRateLimiter> =
             ISBReaderOrchestrator::new(
@@ -458,15 +453,10 @@ mod tests {
             batch_size: 500,
             read_timeout: Duration::from_millis(100),
             watermark_handle: None,
-            isb_config: None,
         };
-        let js_reader = JetStreamReader::new(
-            stream.clone(),
-            context.clone(),
-            reader_components.isb_config.clone(),
-        )
-        .await
-        .unwrap();
+        let js_reader = JetStreamReader::new(stream.clone(), context.clone(), None)
+            .await
+            .unwrap();
 
         let js_reader: ISBReaderOrchestrator<crate::typ::WithoutRateLimiter> =
             ISBReaderOrchestrator::new(
@@ -698,15 +688,10 @@ mod tests {
             batch_size: 500,
             read_timeout: Duration::from_millis(100),
             watermark_handle: None,
-            isb_config: None,
         };
-        let js_reader = JetStreamReader::new(
-            stream.clone(),
-            context.clone(),
-            reader_components.isb_config.clone(),
-        )
-        .await
-        .unwrap();
+        let js_reader = JetStreamReader::new(stream.clone(), context.clone(), None)
+            .await
+            .unwrap();
 
         let js_reader: ISBReaderOrchestrator<crate::typ::WithoutRateLimiter> =
             ISBReaderOrchestrator::new(

@@ -405,13 +405,12 @@ async fn run_reduce_forwarder<C>(
 where
     C: NumaflowTypeConfig,
 {
-    let isb_reader = ISBReaderOrchestrator::<C>::from_factory(
-        reader_components,
-        streams,
-        context.factory(),
-        rate_limiter,
-    )
-    .await?;
+    let readers = context
+        .factory()
+        .create_readers(streams, context.config.isb_config.as_ref())
+        .await?;
+    let isb_reader =
+        ISBReaderOrchestrator::<C>::new(reader_components, readers, rate_limiter).await?;
 
     // Lag is measured across every ingress buffer this pod reads.
     let pending_reader = shared::metrics::create_pending_reader(

@@ -29,7 +29,7 @@ use tracing::{error, info};
 
 /// Map forwarder is a component which starts a streaming reader, a mapper, and a writer
 /// and manages the lifecycle of these components. There is one map forwarder per stream; they
-/// all share the pod's reader and writer orchestrators.
+/// all share the same isb reader and writer orchestrators.
 pub(crate) struct MapForwarder<C: crate::typ::NumaflowTypeConfig> {
     isb_reader: ISBReaderOrchestrator<C>,
     /// The stream of the reader this forwarder reads.
@@ -275,10 +275,16 @@ where
     C: NumaflowTypeConfig,
 {
     // The streams are already filtered based on ordered processing at config creation time
-    let isb_reader = ISBReaderOrchestrator::<C>::from_factory(
+    let readers = context
+        .factory()
+        .create_readers(
+            super::reader_streams(from_vertex_config),
+            context.config.isb_config.as_ref(),
+        )
+        .await?;
+    let isb_reader = ISBReaderOrchestrator::<C>::new(
         ISBReaderComponents::new::<C>(watermark_handle, context),
-        super::reader_streams(from_vertex_config),
-        context.factory(),
+        readers,
         rate_limiter,
     )
     .await?;

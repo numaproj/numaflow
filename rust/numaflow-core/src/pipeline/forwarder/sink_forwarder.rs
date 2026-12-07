@@ -260,10 +260,16 @@ where
     C: NumaflowTypeConfig,
 {
     // The streams are already filtered based on ordered processing at config creation time
-    let isb_reader = ISBReaderOrchestrator::<C>::from_factory(
+    let readers = context
+        .factory()
+        .create_readers(
+            super::reader_streams(from_vertex_config),
+            context.config.isb_config.as_ref(),
+        )
+        .await?;
+    let isb_reader = ISBReaderOrchestrator::<C>::new(
         ISBReaderComponents::new::<C>(watermark_handle, context),
-        super::reader_streams(from_vertex_config),
-        context.factory(),
+        readers,
         rate_limiter,
     )
     .await?;
@@ -454,7 +460,6 @@ mod simple_buffer_tests {
             batch_size,
             read_timeout: Duration::from_millis(500),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let isb_reader: ISBReaderOrchestrator<WithSimpleBuffer> = ISBReaderOrchestrator::new(
@@ -590,7 +595,6 @@ mod simple_buffer_tests {
                 batch_size,
                 read_timeout: Duration::from_millis(500),
                 watermark_handle: None,
-                isb_config: None,
             };
 
             let isb_reader: ISBReaderOrchestrator<WithSimpleBuffer> = ISBReaderOrchestrator::new(
@@ -724,7 +728,6 @@ mod simple_buffer_tests {
             batch_size,
             read_timeout: Duration::from_millis(500),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let isb_reader: ISBReaderOrchestrator<WithSimpleBuffer> = ISBReaderOrchestrator::new(
@@ -834,7 +837,6 @@ mod simple_buffer_tests {
             batch_size,
             read_timeout: Duration::from_millis(500),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let isb_reader: ISBReaderOrchestrator<WithSimpleBuffer> = ISBReaderOrchestrator::new(

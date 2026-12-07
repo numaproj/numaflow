@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::Result;
 use crate::config::get_vertex_name;
 use crate::config::pipeline::VertexType::ReduceUDF;
-use crate::config::pipeline::isb::{BufferReaderConfig, ISBConfig, Stream};
+use crate::config::pipeline::isb::{BufferReaderConfig, Stream};
 use crate::error::Error;
 #[cfg(test)]
 use crate::mark_success;
@@ -28,7 +28,6 @@ use crate::metrics::{
     MetricLabels, jetstream_isb_error_metrics_labels, jetstream_isb_metrics_labels,
     pipeline_metrics, pipeline_partition_metric_labels,
 };
-use crate::pipeline::isb::ISBFactory;
 use crate::pipeline::isb::dyn_adapter::ISBReaderRef;
 use crate::pipeline::isb::error::ISBError;
 use crate::shared::otel;
@@ -92,27 +91,6 @@ impl<C: NumaflowTypeConfig> ISBReaderOrchestrator<C> {
             workers: Arc::new(workers),
             rate_limiter,
         })
-    }
-
-    /// Creates the readers for the given streams using the ISB factory.
-    pub(crate) async fn from_factory(
-        components: ISBReaderComponents,
-        streams: Vec<(Stream, BufferReaderConfig)>,
-        factory: &dyn ISBFactory,
-        rate_limiter: Option<C::RateLimiter>,
-    ) -> Result<Self> {
-        let mut readers = Vec::with_capacity(streams.len());
-        for (stream, config) in streams {
-            let reader = factory
-                .create_reader(stream.clone(), components.isb_config.as_ref())
-                .await?;
-            readers.push(ISBStreamReader {
-                stream,
-                config,
-                reader,
-            });
-        }
-        Self::new(components, readers, rate_limiter).await
     }
 
     /// The streams read by this orchestrator, in the order they were given.
@@ -841,7 +819,6 @@ pub(crate) struct ISBReaderComponents {
     pub batch_size: usize,
     pub read_timeout: Duration,
     pub watermark_handle: Option<ISBWatermarkHandle>,
-    pub isb_config: Option<ISBConfig>,
 }
 
 impl ISBReaderComponents {
@@ -855,7 +832,6 @@ impl ISBReaderComponents {
             batch_size: context.config.batch_size,
             read_timeout: context.config.read_timeout,
             watermark_handle,
-            isb_config: context.config.isb_config.clone(),
         }
     }
 }
@@ -867,7 +843,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::config::pipeline::isb::{BufferReaderConfig, CompressionType};
+    use crate::config::pipeline::isb::{BufferReaderConfig, CompressionType, ISBConfig};
     use crate::message::{Message, MessageID};
     use crate::pipeline::isb::ISBReader;
     use crate::pipeline::isb::error::ISBError;
@@ -964,7 +940,6 @@ mod tests {
             batch_size: 500,
             read_timeout: Duration::from_millis(100),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let isb_reader: ISBReaderOrchestrator<crate::typ::WithoutRateLimiter> =
@@ -1087,7 +1062,6 @@ mod tests {
             batch_size: 1,
             read_timeout: Duration::from_millis(100),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let isb_reader: ISBReaderOrchestrator<crate::typ::WithoutRateLimiter> =
@@ -1230,7 +1204,6 @@ mod tests {
             batch_size: 500,
             read_timeout: Duration::from_millis(100),
             watermark_handle: None,
-            isb_config: Some(isb_config.clone()),
         };
 
         let isb_reader: ISBReaderOrchestrator<crate::typ::WithoutRateLimiter> =
@@ -1772,7 +1745,6 @@ mod simplebuffer_tests {
             batch_size,
             read_timeout: Duration::from_millis(50),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let orchestrator: ISBReaderOrchestrator<WithSimpleBuffer> = ISBReaderOrchestrator::new(
@@ -2394,7 +2366,6 @@ mod duplicate_inflight_tests {
             batch_size: 3,
             read_timeout: Duration::from_millis(50),
             watermark_handle: None,
-            isb_config: None,
         };
 
         let orchestrator: ISBReaderOrchestrator<WithoutRateLimiter> = ISBReaderOrchestrator::new(
@@ -2479,6 +2450,7 @@ mod multi_stream_read_tests {
     use crate::config::pipeline::isb::BufferWriterConfig;
     use crate::config::pipeline::watermark::{BucketConfig, EdgeWatermarkConfig};
     use crate::message::MessageID;
+    use crate::pipeline::isb::ISBFactory;
     use crate::pipeline::isb::inmemory::InMemoryFactory;
     use crate::typ::WithoutRateLimiter;
     use crate::watermark::isb::wm_publisher::ISBWatermarkPublisher;
@@ -2507,7 +2479,6 @@ mod multi_stream_read_tests {
             batch_size,
             read_timeout: Duration::from_millis(20),
             watermark_handle,
-            isb_config: None,
         }
     }
 
@@ -2673,13 +2644,19 @@ mod multi_stream_read_tests {
         .await;
 
         // small batches so that every stream is fetched several times
-        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::from_factory(
+        let readers = factory
+            .create_readers(
+                vec![
+                    (in_one.clone(), reader_config(&in_one)),
+                    (in_two.clone(), reader_config(&in_two)),
+                ],
+                None,
+            )
+            .await
+            .unwrap();
+        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::new(
             components(&tracker, 3, Some(watermark_handle)),
-            vec![
-                (in_one.clone(), reader_config(&in_one)),
-                (in_two.clone(), reader_config(&in_two)),
-            ],
-            &factory,
+            readers,
             None,
         )
         .await
@@ -2797,13 +2774,19 @@ mod multi_stream_read_tests {
                 .unwrap();
         }
 
-        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::from_factory(
+        let readers = factory
+            .create_readers(
+                vec![
+                    (empty.clone(), reader_config(&empty)),
+                    (busy.clone(), reader_config(&busy)),
+                ],
+                None,
+            )
+            .await
+            .unwrap();
+        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::new(
             components(&tracker, 4, None),
-            vec![
-                (empty.clone(), reader_config(&empty)),
-                (busy.clone(), reader_config(&busy)),
-            ],
-            &factory,
+            readers,
             None,
         )
         .await
