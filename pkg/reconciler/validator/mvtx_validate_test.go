@@ -167,6 +167,22 @@ func TestValidateMonoVertex(t *testing.T) {
 		assert.Contains(t, err.Error(), "invalid maxUnavailable")
 	})
 
+	t.Run("test non-positive maxUnavailable", func(t *testing.T) {
+		for _, mu := range []intstr.IntOrString{intstr.FromInt(0), intstr.FromInt(-1), intstr.FromString("0%"), intstr.FromString("-10%")} {
+			testObj := testMvtx.DeepCopy()
+			testObj.Spec.UpdateStrategy = dfv1.UpdateStrategy{
+				RollingUpdate: &dfv1.RollingUpdateStrategy{
+					MaxUnavailable: ptr.To(mu),
+				},
+			}
+			err := ValidateMonoVertex(testObj)
+			assert.Error(t, err, "maxUnavailable %q", mu.String())
+			if err != nil {
+				assert.Contains(t, err.Error(), "invalid maxUnavailable")
+			}
+		}
+	})
+
 	t.Run("test omitted cron timezone defaults to UTC", func(t *testing.T) {
 		testObj := testMvtx.DeepCopy()
 		testObj.Spec.Scale.Cron = &dfv1.CronScheduling{
