@@ -38,6 +38,8 @@ pub struct Source {
     pub transformer: Option<Box<crate::models::UdTransformer>>,
     #[serde(rename = "udsource", skip_serializing_if = "Option::is_none")]
     pub udsource: Option<Box<crate::models::UdSource>>,
+    #[serde(rename = "zenoh", skip_serializing_if = "Option::is_none")]
+    pub zenoh: Option<Box<crate::models::ZenohSource>>,
 }
 
 impl Source {
@@ -53,6 +55,7 @@ impl Source {
             sqs: None,
             transformer: None,
             udsource: None,
+            zenoh: None,
         }
     }
 }

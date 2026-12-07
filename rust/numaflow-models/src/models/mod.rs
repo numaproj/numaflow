@@ -252,3 +252,5 @@ pub mod watermark;
 pub use self::watermark::Watermark;
 pub mod window;
 pub use self::window::Window;
+pub mod zenoh_source;
+pub use self::zenoh_source::ZenohSource;

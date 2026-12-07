@@ -108,6 +108,7 @@ pub(crate) enum SourceType {
     Kafka(Box<KafkaSourceConfig>),
     Http(numaflow_http::HttpSourceConfig),
     Nats(NatsSourceConfig),
+    Zenoh(numaflow_zenoh::source::ZenohSourceConfig),
 }
 
 impl TryFrom<Box<GeneratorSource>> for SourceType {
@@ -394,6 +395,47 @@ impl TryFrom<Box<numaflow_models::models::NatsSource>> for SourceType {
     }
 }
 
+impl TryFrom<Box<numaflow_models::models::ZenohSource>> for SourceType {
+    type Error = Error;
+    fn try_from(
+        value: Box<numaflow_models::models::ZenohSource>,
+    ) -> std::result::Result<Self, Self::Error> {
+        // Validate before mapping so invalid configs fail fast with a clear
+        // message, mirroring the other source TryFroms.
+        if value.key_expression.trim().is_empty() {
+            return Err(Error::Config(
+                "Zenoh source: 'keyExpression' must not be empty".into(),
+            ));
+        }
+        let mode = value.mode.unwrap_or_default();
+        if !mode.is_empty() && !["client", "peer", "router"].contains(&mode.as_str()) {
+            return Err(Error::Config(format!(
+                "Zenoh source: 'mode' must be one of 'client', 'peer' or 'router', got '{mode}'"
+            )));
+        }
+        let mode = if mode.is_empty() {
+            "client".to_string()
+        } else {
+            mode
+        };
+        let zenoh_config = numaflow_zenoh::source::ZenohSourceConfig {
+            key_expression: value.key_expression,
+            endpoint: value
+                .endpoint
+                .filter(|e| !e.trim().is_empty())
+                .unwrap_or_else(|| "tcp/localhost:7447".to_string()),
+            mode,
+            read_timeout: value
+                .read_timeout_ms
+                .map(|ms| std::time::Duration::from_millis(ms as u64))
+                .unwrap_or_else(|| std::time::Duration::from_millis(1000)),
+            batch_size: value.batch_size.unwrap_or(500) as usize,
+            channel_capacity: value.channel_capacity.unwrap_or(256) as usize,
+        };
+        Ok(SourceType::Zenoh(zenoh_config))
+    }
+}
+
 impl TryFrom<Box<numaflow_models::models::KafkaSource>> for SourceType {
     type Error = Error;
     fn try_from(
@@ -474,6 +516,10 @@ impl TryFrom<SourceSpec> for SourceType {
 
         if let Some(http) = source.spec.http.take() {
             return http.try_into();
+        }
+
+        if let Some(zenoh) = source.spec.zenoh.take() {
+            return zenoh.try_into();
         }
 
         Err(Error::Config(format!("Invalid source type: {source:?}")))

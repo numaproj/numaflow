@@ -8,8 +8,9 @@ nats-tests = []
 pulsar-tests = []
 sqs-tests = []
 kafka-tests = []
+zenoh-tests = ["numaflow-zenoh/zenoh-tests"]
 global-state-tests = []
-all-tests = ["nats-tests", "pulsar-tests", "sqs-tests", "kafka-tests", "global-state-tests"]
+all-tests = ["nats-tests", "pulsar-tests", "sqs-tests", "kafka-tests", "zenoh-tests", "global-state-tests"]
 
 [lints]
 workspace = true
@@ -28,6 +29,7 @@ numaflow-nats.workspace = true
 numaflow-kafka.workspace = true
 numaflow-http.workspace = true
 numaflow-sqs.workspace = true
+numaflow-zenoh.workspace = true
 numaflow-models.workspace = true
 numaflow-pb.workspace = true
 numaflow-shared.workspace = true
