@@ -157,6 +157,12 @@ func ValidatePipeline(pl *dfv1.Pipeline) error {
 		return err
 	}
 
+	if pl.Spec.Limits != nil {
+		if err := validateRateLimit(pl.Spec.Limits.RateLimit); err != nil {
+			return fmt.Errorf("invalid pipeline limits: %w", err)
+		}
+	}
+
 	for _, v := range pl.Spec.Vertices {
 		if err := validateVertex(v); err != nil {
 			return err
@@ -219,6 +225,11 @@ func validateVertex(v dfv1.AbstractVertex) error {
 	}
 	if err := validateScaleBounds(v.Scale); err != nil {
 		return fmt.Errorf("vertex %q: %w", v.Name, err)
+	}
+	if v.Limits != nil {
+		if err := validateRateLimit(v.Limits.RateLimit); err != nil {
+			return fmt.Errorf("vertex %q: %w", v.Name, err)
+		}
 	}
 	if v.Partitions != nil {
 		if *v.Partitions < 0 {
