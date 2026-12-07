@@ -11,8 +11,8 @@ use crate::reduce::wal::segment::append::{AppendOnlyWal, SegmentWriteMessage};
 
 use crate::config::pipeline::VERTEX_TYPE_REDUCE_UDF;
 use crate::config::{get_vertex_name, get_vertex_replica};
-use crate::jh_abort_guard;
 use crate::metrics::{pipeline_drop_metric_labels, pipeline_metric_labels, pipeline_metrics};
+use crate::shared::grpc::abort_on_drop;
 use chrono::{DateTime, Utc};
 use numaflow_pb::clients::accumulator::AccumulatorRequest;
 use numaflow_pb::clients::sessionreduce::SessionReduceRequest;
@@ -106,7 +106,7 @@ impl ReduceTask {
             .await?;
 
         // Spawn a task to convert UnalignedWindowMessages to ReduceRequests and send them to req_tx
-        let _jh_guard = jh_abort_guard!(tokio::spawn(async move {
+        let _jh_guard = abort_on_drop(tokio::spawn(async move {
             while let Some(window_msg) = message_stream.next().await {
                 let reduce_req: AccumulatorRequest = window_msg.into();
                 if request_tx.send(reduce_req).await.is_err() {
@@ -227,7 +227,7 @@ impl ReduceTask {
             .streaming_write(writer_stream, cln_token.clone())
             .await?;
 
-        let _jh_guard = jh_abort_guard!(tokio::spawn(async move {
+        let _jh_guard = abort_on_drop(tokio::spawn(async move {
             while let Some(window_msg) = message_stream.next().await {
                 let reduce_req: SessionReduceRequest = window_msg.into();
                 if request_tx.send(reduce_req).await.is_err() {
