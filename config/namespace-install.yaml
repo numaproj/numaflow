@@ -23722,6 +23722,9 @@ spec:
                   - name
                   type: object
                 type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               watermark:
                 default:
                   disabled: false
@@ -37339,6 +37342,9 @@ spec:
                       - name
                       type: object
                     type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
                   watermark:
                     default:
                       disabled: false

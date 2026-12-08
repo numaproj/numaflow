@@ -29,6 +29,7 @@ use crate::tracker::Tracker;
 use crate::typ::{NumaflowTypeConfig, WithoutRateLimiter};
 use crate::watermark::WatermarkHandle;
 use crate::{Result, shared};
+use std::mem::DropGuard;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -415,30 +416,18 @@ where
 
 /// Guard to manage the lifecycle of a fence file. Used when persistence is enabled for reduce.
 /// File will be deleted when the guard is dropped.
-pub struct FenceGuard {
-    fence_file_path: PathBuf,
-}
+pub(crate) type FenceGuard = DropGuard<PathBuf, fn(PathBuf)>;
 
-impl FenceGuard {
-    /// Creates a new fence guard with the specified fence file path.
-    async fn new(fence_file_path: PathBuf) -> crate::error::Result<Self> {
-        // Create the fence file
-        fs::write(&fence_file_path, "").await.map_err(|e| {
-            crate::error::Error::Config(format!("Failed to create fence file: {e}"))
-        })?;
-        Ok(FenceGuard { fence_file_path })
-    }
-}
-
-impl Drop for FenceGuard {
-    fn drop(&mut self) {
-        if let Err(e) = std::fs::remove_file(&self.fence_file_path) {
-            warn!(
-                "Failed to remove fence file {:?}: {}",
-                self.fence_file_path, e
-            );
+/// Creates the fence file at the specified path and returns a guard that deletes it on drop.
+async fn create_fence(fence_file_path: PathBuf) -> crate::error::Result<FenceGuard> {
+    fs::write(&fence_file_path, "")
+        .await
+        .map_err(|e| crate::error::Error::Config(format!("Failed to create fence file: {e}")))?;
+    Ok(DropGuard::new(fence_file_path, |path| {
+        if let Err(e) = std::fs::remove_file(&path) {
+            warn!("Failed to remove fence file {:?}: {}", path, e);
         }
-    }
+    }))
 }
 
 /// Waits for a fence file to be available, checking every 5 seconds, up to a specified timeout.
@@ -501,7 +490,7 @@ pub(crate) async fn start_reduce_forwarder(
                 "Timed out waiting for delete of fence file, creating a new file"
             );
         }
-        Some(FenceGuard::new(fence_file_path).await?)
+        Some(create_fence(fence_file_path).await?)
     } else {
         None
     };
@@ -551,7 +540,7 @@ mod tests {
     use crate::message::{IntOffset, Message, MessageID, Offset, StringOffset};
     use crate::metrics::{MetricsState, create_metrics_tls_config, start_metrics_https_server};
     use crate::pipeline::forwarder::reduce_forwarder::{
-        FenceGuard, start_aligned_reduce_forwarder, start_reduce_forwarder,
+        create_fence, start_aligned_reduce_forwarder, start_reduce_forwarder,
         start_unaligned_reduce_forwarder, wait_for_fence_availability,
     };
     use crate::pipeline::isb::ISBFactory;
@@ -1740,7 +1729,7 @@ mod tests {
 
         {
             // Create fence guard
-            let _guard = FenceGuard::new(fence_file_path.clone()).await.unwrap();
+            let _guard = create_fence(fence_file_path.clone()).await.unwrap();
 
             // Verify file exists while guard is in scope
             assert!(fence_file_path.exists());

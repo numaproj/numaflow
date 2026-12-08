@@ -76,9 +76,12 @@ func ValidateMonoVertex(mvtx *dfv1.MonoVertex) error {
 	}
 	// Validate the update strategy.
 	maxUvail := mvtx.Spec.UpdateStrategy.GetRollingUpdateStrategy().GetMaxUnavailable()
-	_, err := intstr.GetScaledValueFromIntOrPercent(&maxUvail, 1, true) // maxUnavailable should be an interger or a percentage in string
+	maxUvailVal, err := intstr.GetScaledValueFromIntOrPercent(&maxUvail, 1, true) // maxUnavailable should be an interger or a percentage in string
 	if err != nil {
 		return fmt.Errorf("invalid maxUnavailable: %w", err)
+	}
+	if maxUvailVal <= 0 { // a non-positive maxUnavailable would never allow the rolling update to progress
+		return fmt.Errorf("invalid maxUnavailable %q, it must be greater than 0", maxUvail.String())
 	}
 
 	if err := validateCronScaling(mvtx.Spec.Scale); err != nil {
