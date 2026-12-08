@@ -714,6 +714,24 @@ func TestValidateVertex(t *testing.T) {
 		assert.Contains(t, err.Error(), "string is not a percentage")
 	})
 
+	t.Run("rollingUpdateStrategy - non-positive maxUnavailable", func(t *testing.T) {
+		for _, mu := range []intstr.IntOrString{intstr.FromInt(0), intstr.FromInt(-1), intstr.FromString("0%"), intstr.FromString("-10%")} {
+			v := dfv1.AbstractVertex{
+				Name: "my-vertex",
+				UpdateStrategy: dfv1.UpdateStrategy{
+					RollingUpdate: &dfv1.RollingUpdateStrategy{
+						MaxUnavailable: ptr.To(mu),
+					},
+				},
+			}
+			err := validateVertex(v)
+			assert.Error(t, err, "maxUnavailable %q", mu.String())
+			if err != nil {
+				assert.Contains(t, err.Error(), "invalid maxUnavailable")
+			}
+		}
+	})
+
 	t.Run("rollingUpdateStrategy - good percentage maxUnavailable", func(t *testing.T) {
 		v := dfv1.AbstractVertex{
 			Name: "my-vertex",
