@@ -1409,6 +1409,8 @@ message PipelineSpec {
 
   // +patchStrategy=merge
   // +patchMergeKey=name
+  // +listType=map
+  // +listMapKey=name
   repeated AbstractVertex vertices = 2;
 
   // Edges define the relationships between vertices

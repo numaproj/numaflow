@@ -293,9 +293,12 @@ func validateVertex(v dfv1.AbstractVertex) error {
 	}
 	// Validate the update strategy.
 	maxUvail := v.UpdateStrategy.GetRollingUpdateStrategy().GetMaxUnavailable()
-	_, err := intstr.GetScaledValueFromIntOrPercent(&maxUvail, 1, true) // maxUnavailable should be an interger or a percentage in string
+	maxUvailVal, err := intstr.GetScaledValueFromIntOrPercent(&maxUvail, 1, true) // maxUnavailable should be an interger or a percentage in string
 	if err != nil {
 		return fmt.Errorf("vertex %q: invalid maxUnavailable: %w", v.Name, err)
+	}
+	if maxUvailVal <= 0 { // a non-positive maxUnavailable would never allow the rolling update to progress
+		return fmt.Errorf("vertex %q: invalid maxUnavailable %q, it must be greater than 0", v.Name, maxUvail.String())
 	}
 
 	for _, ic := range v.InitContainers {
