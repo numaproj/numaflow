@@ -4921,6 +4921,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#isb-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ISB Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#isb-metrics-nats-jetstream" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5893,6 +5904,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#isb-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ISB Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#isb-metrics-nats-jetstream" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6758,8 +6780,59 @@
 </tr>
 </tbody>
 </table>
+<h2 id="isb-metrics">ISB Metrics<a class="headerlink" href="#isb-metrics" title="Permanent link">&para;</a></h2>
+<p>These metrics are emitted by pipeline vertex pods for Inter-Step Buffer operations, whichever ISB implementation backs the buffer.</p>
+<table>
+<thead>
+<tr>
+<th>Metric name</th>
+<th>Metric type</th>
+<th>Labels</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>isb_read_error_total</code></td>
+<td>Counter</td>
+<td><code>buffer=&lt;buffer-name&gt;</code>, <code>reason=&lt;reason&gt;</code></td>
+<td>Total number of ISB read errors</td>
+</tr>
+<tr>
+<td><code>isb_write_error_total</code></td>
+<td>Counter</td>
+<td><code>buffer=&lt;buffer-name&gt;</code>, <code>reason=&lt;reason&gt;</code></td>
+<td>Total number of ISB write errors</td>
+</tr>
+<tr>
+<td><code>isb_read_time</code></td>
+<td>Histogram</td>
+<td><code>buffer=&lt;buffer-name&gt;</code></td>
+<td>Processing times of ISB read operations, in microseconds</td>
+</tr>
+<tr>
+<td><code>isb_write_time</code></td>
+<td>Histogram</td>
+<td><code>buffer=&lt;buffer-name&gt;</code></td>
+<td>Processing times of ISB write operations, in microseconds</td>
+</tr>
+<tr>
+<td><code>isb_ack_time</code></td>
+<td>Histogram</td>
+<td><code>buffer=&lt;buffer-name&gt;</code></td>
+<td>Processing times of ISB ack operations, in microseconds</td>
+</tr>
+<tr>
+<td><code>isb_nack_time</code></td>
+<td>Histogram</td>
+<td><code>buffer=&lt;buffer-name&gt;</code></td>
+<td>Processing times of ISB nack operations, in microseconds</td>
+</tr>
+</tbody>
+</table>
 <h2 id="isb-metrics-nats-jetstream">ISB Metrics (NATS JetStream)<a class="headerlink" href="#isb-metrics-nats-jetstream" title="Permanent link">&para;</a></h2>
 <p>These metrics are emitted by pipeline vertex pods for NATS JetStream Inter-Step Buffer operations.</p>
+<p><code>isb_jetstream_read_error_total</code>, <code>isb_jetstream_write_error_total</code> and the <code>isb_jetstream_*_time_total</code> histograms are deprecated in favor of the <code>isb_*</code> metrics above and will be removed in a later release.</p>
 <table>
 <thead>
 <tr>
