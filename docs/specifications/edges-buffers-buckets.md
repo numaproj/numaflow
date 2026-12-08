@@ -6,7 +6,7 @@
 
 `Edge` is the connection between the vertices, specifically, `edge` is defined in the pipeline spec under `.spec.edges`. No matter if the `to` vertex is a Map, or a Reduce with multiple partitions, it is considered as one edge.
 
-In the following pipeline, there are 3 edges defined (`in` - `aoti`, `aoti` - `compute-sum`, `compute-sum` - `out`).
+In the following pipeline, there are 3 edges defined (`in` - `atoi`, `atoi` - `compute-sum`, `compute-sum` - `out`).
 
 ```yaml
 apiVersion: numaflow.numaproj.io/v1alpha1
@@ -48,15 +48,61 @@ spec:
       to: out
 ```
 
-Each `edge` could have a name for internal usage, the naming convention is `{pipeline-name}-{from-vertex-name}-{to-vertex-name}`.
+Each `edge` could have a name for internal usage, the naming convention is `{namespace}-{pipeline-name}-{from-vertex-name}-{to-vertex-name}`.
+
+An edge carries its data in its own set of [buffers](#buffers), and its watermarks in its own [bucket](#buckets).
 
 ## Buffers
 
-`Buffer` is `InterStepBuffer`. Each buffer has an owner, which is the vertex who reads from it. Each `udf` and `sink` vertex in a pipeline owns a group of partitioned buffers. Each buffer has a name with the naming convention `{pipeline-name}-{vertex-name}-{index}`, where the `index` is the partition index, starting from 0. This naming convention applies to the buffers of both map and reduce udf vertices.
+`Buffer` is `InterStepBuffer`, the queue that carries messages across one edge. With the JetStream ISB Service, each buffer is a JetStream stream with the same name as the buffer.
 
-When multiple vertices connecting to the same vertex, if the `to` vertex is a Map, the data from all the from vertices will be forwarded to the group of partitoned buffers round-robinly. If the `to` vertex is a Reduce, the data from all the from vertices will be forwarded to the group of partitioned buffers based on the partitioning key.
+### Ownership
 
-A Source vertex does not have any owned buffers. But a pipeline may have multiple Source vertices, followed by one vertex. Same as above, if the following vertex is a map, the data from all the Source vertices will be forwarded to the group of partitioned buffers round-robinly. If it is a reduce, the data from all the Source vertices will be forwarded to the group of partitioned buffers based on the partitioning key.
+Buffers are owned by the edge. Each edge `from` → `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. The controller attributes the buffers to the `from` vertex, so a vertex's owned buffers are the buffers of its outgoing edges.
+
+- A Source vertex owns one set of buffers for each outgoing edge.
+- A Sink vertex owns no buffers.
+- A vertex with several outgoing edges writes to one set of buffers per outgoing edge.
+- A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` → `z` buffer does not block `y` → `z`.
+
+### Partitions
+
+A partition is one buffer on an edge. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
+
+`N` is the `partitions` count of the `to` vertex. It defaults to 1, and it is always 1 when the `to` vertex is a non-keyed Reduce. All the incoming edges of a vertex therefore have the same number of partitions. A vertex with `partitions: 3` and two incoming edges reads 6 buffers.
+
+**Writing.** The writer picks a partition for each message by hashing:
+
+- the message keys, if the `to` vertex is a Reduce, or a Map or Sink with [ordered processing](../user-guide/reference/ordered-processing.md) enabled;
+- the message offset otherwise, which spreads messages evenly across the partitions.
+
+Every incoming edge of a vertex uses the same partition count and the same hash. So a key lands on the same partition index on every incoming edge, and partition `i` of all the incoming edges together makes up one logical partition of the `to` vertex.
+
+**Reading.**
+
+- A Map or Sink pod without ordered processing reads every partition of every incoming edge.
+- A Reduce pod, or a Map or Sink pod with ordered processing, reads only the partition matching its replica index, on every incoming edge. For a Reduce join `x, y` → `z`, pod `i` reads partition `i` of both `x` → `z` and `y` → `z`, which keeps both sides of a key on one pod.
+
+**Watermarks.** A vertex tracks the watermark of each (incoming edge, partition) pair. The vertex watermark is the minimum across all of them.
+
+**Limits.** `readBatchSize` and `concurrency` apply per buffer, so a vertex's in-flight message ceiling grows with its partition count and its number of incoming edges. See [Multiple partitions and joins](../user-guide/reference/pipeline-tuning.md#multiple-partitions-and-joins).
+
+### Naming
+
+Each buffer is named `{namespace}-{pipeline-name}-{from-vertex-name}-{to-vertex-name}-{partition-index}`. The partition index starts from 0. This naming convention applies to the buffers of Map, Reduce and Sink `to` vertices alike.
+
+For the `even-odd-sum` pipeline above, deployed in the `default` namespace:
+
+| Edge | Partitions | Buffers |
+|---|---|---|
+| `in` → `atoi` | 1 | `default-even-odd-sum-in-atoi-0` |
+| `atoi` → `compute-sum` | 2 | `default-even-odd-sum-atoi-compute-sum-0`, `default-even-odd-sum-atoi-compute-sum-1` |
+| `compute-sum` → `out` | 1 | `default-even-odd-sum-compute-sum-out-0` |
+
+The buffer name is used as is for the JetStream stream name and the durable consumer name. NATS limits both to 255 characters, so a pipeline whose generated buffer names are longer than that is rejected at validation time. If that happens, shorten the namespace, pipeline or vertex names.
+
+!!! note
+    Buffers were previously owned by the `to` vertex and named `{namespace}-{pipeline-name}-{to-vertex-name}-{partition-index}`. Under that scheme, all the incoming edges of a vertex wrote to the same buffers.
 
 ## Buckets
 
@@ -64,9 +110,9 @@ A Source vertex does not have any owned buffers. But a pipeline may have multipl
 
 There are 3 types of buckets in a pipeline:
 
-- `Edge Bucket`: Each edge has a bucket, used for edge watermark propagation, no matter if the vertex that the edge leads to is a Map or a Reduce. The naming convention of an edge bucket is `{pipeline-name}-{from-vertex-name}-{to-vertex-name}`.
-- `Source Bucket`: Each Source vertex has a source bucket, used for source watermark propagation. The naming convention of a source bucket is `{pipeline-name}-{vertex-name}-SOURCE`.
-- `Sink Bucket`: Sitting on the right side of a Sink vertex, used for sink watermark. The naming convention of a sink bucket is `{pipeline-name}-{vertex-name}-SINK`.
+- `Edge Bucket`: Each edge has a bucket, used for edge watermark propagation, no matter if the vertex that the edge leads to is a Map or a Reduce. The naming convention of an edge bucket is `{namespace}-{pipeline-name}-{from-vertex-name}-{to-vertex-name}`. One edge bucket covers all the partitions of the edge.
+- `Source Bucket`: Each Source vertex has a source bucket, used for source watermark propagation. The naming convention of a source bucket is `{namespace}-{pipeline-name}-{vertex-name}_SOURCE`.
+- `Sink Bucket`: Sitting on the right side of a Sink vertex, used for sink watermark. The naming convention of a sink bucket is `{namespace}-{pipeline-name}-{vertex-name}_SINK`.
 
 ## Diagrams
 
