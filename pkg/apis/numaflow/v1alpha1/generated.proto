@@ -2143,6 +2143,9 @@ message Source {
 
   // +optional
   optional SqsSource sqs = 10;
+
+  // +optional
+  optional ZenohSource zenoh = 12;
 }
 
 message SqsSink {
@@ -2547,5 +2550,36 @@ message Window {
 
   // +optional
   optional AccumulatorWindow accumulator = 4;
+}
+
+// ZenohSource represents the configuration of a Zenoh key-expression source.
+message ZenohSource {
+  // KeyExpression is the Zenoh key expression to subscribe to, e.g. "robot/sensor/**".
+  // Key expressions may contain wildcards ("*", "**") as defined by Zenoh.
+  optional string keyExpression = 1;
+
+  // Endpoint is the Zenoh connect endpoint of the router or peer to join,
+  // e.g. "tcp/localhost:7447". Defaults to "tcp/localhost:7447".
+  // +optional
+  optional string endpoint = 2;
+
+  // Mode is the role this node takes in the Zenoh topology: "client", "peer" or "router".
+  // Defaults to "client".
+  // +optional
+  optional string mode = 3;
+
+  // ReadTimeoutMs is how long to wait for samples before returning an empty batch,
+  // in milliseconds. Defaults to 1000.
+  // +optional
+  optional int64 readTimeoutMs = 4;
+
+  // BatchSize is the maximum number of samples per read batch. Defaults to 500.
+  // +optional
+  optional int64 batchSize = 5;
+
+  // ChannelCapacity is the capacity of the internal channel between the Zenoh
+  // subscriber and the async reader. Increase it for bursty publishers. Defaults to 256.
+  // +optional
+  optional int64 channelCapacity = 6;
 }
 

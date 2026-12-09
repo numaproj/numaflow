@@ -31,6 +31,7 @@ use crate::source::nats::new_nats_source;
 use crate::source::pulsar::new_pulsar_source;
 use crate::source::sqs::new_sqs_source;
 use crate::source::user_defined::new_source;
+use crate::source::zenoh::new_zenoh_source;
 use crate::tracker::Tracker;
 use crate::transformer::Transformer;
 use crate::typ::NumaflowTypeConfig;
@@ -516,6 +517,22 @@ pub async fn create_source<C: NumaflowTypeConfig>(
                 batch_size,
                 concurrency,
                 source::SourceType::Nats(nats),
+                tracker,
+                source_config.read_ahead,
+                transformer,
+                watermark_handle,
+                cln_token,
+                rate_limiter,
+                streaming,
+            )
+            .await)
+        }
+        SourceType::Zenoh(zenoh_config) => {
+            let zenoh = new_zenoh_source(zenoh_config.clone(), cln_token.clone()).await?;
+            Ok(Source::new(
+                batch_size,
+                concurrency,
+                source::SourceType::Zenoh(zenoh),
                 tracker,
                 source_config.read_ahead,
                 transformer,

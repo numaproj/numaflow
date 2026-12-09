@@ -29,6 +29,7 @@ use numaflow_pb::clients::source::source_client::SourceClient;
 use numaflow_pulsar::source::PulsarSource;
 use numaflow_sqs::source::SqsSource;
 use numaflow_throttling::RateLimiter;
+use numaflow_zenoh::source::ZenohSource;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::OwnedSemaphorePermit;
@@ -67,6 +68,7 @@ pub(crate) mod http;
 pub(crate) mod kafka;
 #[cfg(test)]
 pub(crate) mod test_utils;
+pub(crate) mod zenoh;
 
 use crate::transformer::Transformer;
 use crate::watermark::source::{SourceWatermarkEntry, SourceWatermarkHandle};
@@ -144,6 +146,7 @@ pub(crate) enum SourceType {
     Kafka(KafkaSource),
     Http(CoreHttpSource),
     Nats(NatsSource),
+    Zenoh(ZenohSource),
 }
 
 enum ActorMessage {
@@ -362,6 +365,17 @@ impl<C: crate::typ::NumaflowTypeConfig> Source<C> {
                         http_source.clone(),
                         http_source.clone(),
                         http_source,
+                    );
+                    actor.run().await;
+                });
+            }
+            SourceType::Zenoh(zenoh_source) => {
+                tokio::spawn(async move {
+                    let actor = SourceActor::new(
+                        receiver,
+                        zenoh_source.clone(),
+                        zenoh_source.clone(),
+                        zenoh_source,
                     );
                     actor.run().await;
                 });
