@@ -192,7 +192,12 @@ pub(crate) async fn start_aligned_reduce_forwarder(
             .clone()
             .map(|handle| WatermarkFetcherState {
                 watermark_handle: WatermarkHandle::ISB(handle),
-                partitions: vec![*get_vertex_replica()], // reduce reads a single partition index, on every ingress edge
+                // reduce reads a single partition index, on every ingress edge
+                partitions: config
+                    .from_vertex_config
+                    .iter()
+                    .map(|from_vertex| (from_vertex.name, vec![*get_vertex_replica()]))
+                    .collect(),
             }),
     );
 
@@ -316,7 +321,12 @@ pub(crate) async fn start_unaligned_reduce_forwarder(
             .clone()
             .map(|handle| WatermarkFetcherState {
                 watermark_handle: WatermarkHandle::ISB(handle),
-                partitions: vec![*get_vertex_replica()], // reduce reads a single partition index, on every ingress edge
+                // reduce reads a single partition index, on every ingress edge
+                partitions: config
+                    .from_vertex_config
+                    .iter()
+                    .map(|from_vertex| (from_vertex.name, vec![*get_vertex_replica()]))
+                    .collect(),
             }),
     );
 

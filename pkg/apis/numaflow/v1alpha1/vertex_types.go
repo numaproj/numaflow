@@ -467,12 +467,6 @@ func (vs VertexSpec) DeepCopyWithoutReplicasAndLifecycle() VertexSpec {
 	return x
 }
 
-// OwnedBuffers returns the buffers that the vertex owns, i.e. the buffers it writes
-// to (one set per outgoing edge) and is responsible for creating/deleting.
-func (v Vertex) OwnedBuffers() []string {
-	return v.Spec.OwnedBufferNames(v.Namespace, v.Spec.PipelineName)
-}
-
 // GetFromBuffers returns the buffers the vertex reads from (one set per incoming edge).
 func (v Vertex) GetFromBuffers() []string {
 	return v.Spec.GetFromBufferNames(v.Namespace, v.Spec.PipelineName)
@@ -618,7 +612,7 @@ type AbstractVertex struct {
 	// List of customized sidecar containers belonging to the pod.
 	// +optional
 	Sidecars []corev1.Container `json:"sidecars,omitempty" protobuf:"bytes,12,rep,name=sidecars"`
-	// Number of partitions of the vertex owned buffers.
+	// Number of partitions of the buffers on each incoming edge of the vertex.
 	// It applies to udf and sink vertices only.
 	// +optional
 	Partitions *int32 `json:"partitions,omitempty" protobuf:"bytes,13,opt,name=partitions"`
@@ -730,22 +724,6 @@ func (av AbstractVertex) IsMapUDF() bool {
 
 func (av AbstractVertex) IsReduceUDF() bool {
 	return av.UDF != nil && av.UDF.GroupBy != nil
-}
-
-// OwnedBufferNames returns the buffers owned by the vertex, i.e. the buffers it
-// writes to and is responsible for creating/deleting. With edge-owned buffers, a
-// vertex owns one set of partitioned buffers per outgoing edge. Sinks own nothing.
-// The edges (with their resolved partition counts) live on VertexSpec, not on the
-// bare AbstractVertex, so this is defined on VertexSpec.
-func (vs VertexSpec) OwnedBufferNames(namespace, pipeline string) []string {
-	var r []string
-	if vs.IsASink() {
-		return r
-	}
-	for _, e := range vs.ToEdges {
-		r = append(r, GenerateBufferNames(namespace, pipeline, vs.Name, e.To, e.GetToVertexPartitionCount())...)
-	}
-	return r
 }
 
 // GetFromBufferNames returns the buffers the vertex reads from, i.e. one set of

@@ -88,16 +88,9 @@ var (
 	}
 )
 
-func TestOwnedBuffers(t *testing.T) {
-	// A vertex owns the buffers it writes to, i.e. one per outgoing edge (vtx->output).
-	f := testVertex.OwnedBuffers()
-	assert.Equal(t, 1, len(f))
-	assert.Equal(t, f[0], fmt.Sprintf("%s-%s-%s-%s-0", testVertex.Namespace, testVertex.Spec.PipelineName, testVertex.Spec.Name, "output"))
-}
-
-func TestOwnedBuffersSource(t *testing.T) {
-	// With edge-owned buffers a source owns its output buffer (src->output).
-	f := testSrcVertex.OwnedBuffers()
+func TestGetToBuffersSource(t *testing.T) {
+	// A source writes to one buffer per outgoing edge (src->output).
+	f := testSrcVertex.GetToBuffers()
 	assert.Equal(t, 1, len(f))
 	assert.Equal(t, f[0], fmt.Sprintf("%s-%s-%s-%s-0", testSrcVertex.Namespace, testSrcVertex.Spec.PipelineName, testSrcVertex.Spec.Name, "output"))
 }

@@ -298,7 +298,7 @@ func (r *pipelineReconciler) reconcileFixedResources(ctx context.Context, pl *df
 	oldBuckets := make(map[string]string)
 	newBuckets := make(map[string]string)
 	for _, v := range existingObjs {
-		for _, b := range v.OwnedBuffers() {
+		for _, b := range v.GetToBuffers() {
 			oldBuffers[b] = b
 		}
 		for _, b := range v.GetFromBuckets() {

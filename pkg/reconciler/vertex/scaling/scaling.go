@@ -289,7 +289,7 @@ func (s *Scaler) scaleOneVertex(ctx context.Context, key string, worker int) err
 
 	if vertex.Status.Replicas == 0 { // Was scaled to 0
 		// For non-source vertices,
-		// Check if they have any pending messages in their owned buffers,
+		// Check if they have any pending messages in their from buffers,
 		// If yes, then scale them back to 1
 		if !vertex.IsASource() {
 			if totalCurrentPending <= 0 {

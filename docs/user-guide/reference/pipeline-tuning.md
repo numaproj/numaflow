@@ -56,8 +56,8 @@ spec:
           imagePullPolicy: Always
       limits:
         readBatchSize: 200 # It overrides the default limit "100"
-        bufferMaxLength: 20000 # It overrides the default limit "30000" for the buffers owned by this vertex
-        bufferUsageLimit: 70 # It overrides the default limit "85" for the buffers owned by this vertex
+        bufferMaxLength: 20000 # It overrides the default limit "30000" for the buffers on this vertex's incoming edges
+        bufferUsageLimit: 70 # It overrides the default limit "85" for the buffers on this vertex's incoming edges
     - name: out
       sink:
         log: {}

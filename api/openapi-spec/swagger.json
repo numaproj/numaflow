@@ -19705,7 +19705,7 @@
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Ordered"
         },
         "partitions": {
-          "description": "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+          "description": "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
           "type": "integer",
           "format": "int32"
         },
@@ -23172,7 +23172,7 @@
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Ordered"
         },
         "partitions": {
-          "description": "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+          "description": "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
           "type": "integer",
           "format": "int32"
         },

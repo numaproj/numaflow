@@ -109,23 +109,6 @@ pub async fn start_sink_forwarder(
         return Err(Error::Config("No from vertex config found".to_string()));
     }
 
-    // Extract partition indices from the streams in the reader configs
-    // When ordered processing is enabled, this will contain only the replica's partition
-    // When disabled, this will contain all partitions
-    // Buffers are edge-owned, so a sink with several ingress edges has one set of
-    // partitioned streams per edge; every edge of a vertex resolves to the same
-    // partition count, so dedupe the indices across edges.
-    let from_partitions: Vec<u16> = {
-        let mut p: Vec<u16> = config
-            .from_vertex_config
-            .iter()
-            .flat_map(|f| f.reader_config.streams.iter().map(|s| s.partition))
-            .collect();
-        p.sort_unstable();
-        p.dedup();
-        p
-    };
-
     let tracker = Tracker::new(serving_callback_handler.clone(), cln_token.clone());
     // Sink is terminal — no ISB writers; idle detector gets an empty map.
     let watermark_handle = create_components::create_edge_watermark_handle(
@@ -225,7 +208,7 @@ pub async fn start_sink_forwarder(
         ))),
         watermark_handle.map(|handle| WatermarkFetcherState {
             watermark_handle: WatermarkHandle::ISB(handle),
-            partitions: from_partitions,
+            partitions: super::ingress_partitions(&config.from_vertex_config),
         }),
     );
 

@@ -19697,7 +19697,7 @@
           "description": "Ordered enables ordered processing for this vertex, overrides pipeline-level setting. When enabled, messages will be processed in order based on their event time. Note: Reduce vertices ignore this setting as they are already partitioned."
         },
         "partitions": {
-          "description": "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+          "description": "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
           "format": "int32",
           "type": "integer"
         },
@@ -23190,7 +23190,7 @@
           "description": "Ordered enables ordered processing for this vertex, overrides pipeline-level setting. When enabled, messages will be processed in order based on their event time. Note: Reduce vertices ignore this setting as they are already partitioned."
         },
         "partitions": {
-          "description": "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+          "description": "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
           "format": "int32",
           "type": "integer"
         },

@@ -197,6 +197,7 @@ async fn read_streams<C: NumaflowTypeConfig>(
             .await?;
 
             for (worker, (batch, mut permits, start)) in workers.iter_mut().zip(batches) {
+                // tx is passed so that wmbs can be written to downstream
                 worker.handle_idle_watermarks(batch.is_empty(), &tx).await?;
 
                 for message in batch {
@@ -637,7 +638,7 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
     async fn handle_idle_watermarks(
         &mut self,
         batch_is_empty: bool,
-        tx: &mpsc::Sender<MessageHandle>,
+        wmb_tx: &mpsc::Sender<MessageHandle>,
     ) -> Result<()> {
         let (from_vertex, partition) = (self.stream.from_vertex, self.stream.partition);
         if !batch_is_empty {
@@ -661,7 +662,7 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
                         &self.vertex_type,
                         partition,
                         wmb,
-                        tx,
+                        wmb_tx,
                     )
                     .await?;
                 }

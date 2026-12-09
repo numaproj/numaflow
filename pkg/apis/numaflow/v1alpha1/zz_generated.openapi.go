@@ -682,7 +682,7 @@ func schema_pkg_apis_numaflow_v1alpha1_AbstractVertex(ref common.ReferenceCallba
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+							Description: "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -7019,7 +7019,7 @@ func schema_pkg_apis_numaflow_v1alpha1_VertexSpec(ref common.ReferenceCallback) 
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+							Description: "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
