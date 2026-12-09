@@ -58,10 +58,10 @@ An edge carries its data in its own set of [buffers](#buffers), and its watermar
 
 ### Ownership
 
-Buffers are owned by the edge. Each edge `from` → `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. The controller attributes the buffers to the `from` vertex, so a vertex's owned buffers are the buffers of its outgoing edges.
+Buffers are owned by the edge. Each edge `from` → `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
 
-- A Source vertex owns one set of buffers for each outgoing edge.
-- A Sink vertex owns no buffers.
+- A Source vertex has no from buffers and one set of to buffers for each outgoing edge.
+- A Sink vertex has no to buffers.
 - A vertex with several outgoing edges writes to one set of buffers per outgoing edge.
 - A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` → `z` buffer does not block `y` → `z`.
 

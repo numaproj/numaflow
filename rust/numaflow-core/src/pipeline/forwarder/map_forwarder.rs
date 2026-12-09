@@ -31,11 +31,11 @@ use tracing::{error, info};
 /// and manages the lifecycle of these components. There is one map forwarder per stream; they
 /// all share the same isb reader and writer orchestrators.
 pub(crate) struct MapForwarder<C: crate::typ::NumaflowTypeConfig> {
-    isb_reader: ISBReaderOrchestrator<C>,
+    isb_reader_orch: ISBReaderOrchestrator<C>,
     /// The stream of the reader this forwarder reads.
     stream: Stream,
     mapper: MapHandle,
-    isb_writer: ISBWriterOrchestrator,
+    isb_writer_orch: ISBWriterOrchestrator,
 }
 
 impl<C: crate::typ::NumaflowTypeConfig> MapForwarder<C> {
@@ -46,10 +46,10 @@ impl<C: crate::typ::NumaflowTypeConfig> MapForwarder<C> {
         isb_writer: ISBWriterOrchestrator,
     ) -> Self {
         Self {
-            isb_reader,
+            isb_reader_orch: isb_reader,
             stream,
             mapper,
-            isb_writer,
+            isb_writer_orch: isb_writer,
         }
     }
 
@@ -57,7 +57,7 @@ impl<C: crate::typ::NumaflowTypeConfig> MapForwarder<C> {
         // only the reader need to listen on the cancellation token, if the reader stops all
         // other components will stop gracefully because they are chained using tokio streams.
         let (read_messages_stream, reader_handle) = self
-            .isb_reader
+            .isb_reader_orch
             .streaming_read(std::slice::from_ref(&self.stream), cln_token.clone())
             .await?;
 
@@ -67,7 +67,7 @@ impl<C: crate::typ::NumaflowTypeConfig> MapForwarder<C> {
             .await?;
 
         let writer_handle = self
-            .isb_writer
+            .isb_writer_orch
             .streaming_write(mapped_messages_stream, cln_token.clone())
             .await?;
 
@@ -123,23 +123,6 @@ pub async fn start_map_forwarder(
     if config.from_vertex_config.is_empty() {
         return Err(Error::Config("No from vertex config found".to_string()));
     }
-
-    // Extract partition indices from the streams in the reader configs
-    // When ordered processing is enabled, this will contain only the replica's partition
-    // When disabled, this will contain all partitions
-    // Buffers are edge-owned, so a vertex with several ingress edges (a join) has one
-    // set of partitioned streams per edge; every edge of a vertex resolves to the same
-    // partition count, so dedupe the indices across edges.
-    let from_partitions: Vec<u16> = {
-        let mut p: Vec<u16> = config
-            .from_vertex_config
-            .iter()
-            .flat_map(|f| f.reader_config.streams.iter().map(|s| s.partition))
-            .collect();
-        p.sort_unstable();
-        p.dedup();
-        p
-    };
 
     let tracker = Tracker::new(serving_callback_handler.clone(), cln_token.clone());
 
@@ -238,7 +221,7 @@ pub async fn start_map_forwarder(
         ))),
         watermark_handle.map(|handle| WatermarkFetcherState {
             watermark_handle: WatermarkHandle::ISB(handle),
-            partitions: from_partitions,
+            partitions: super::ingress_partitions(&config.from_vertex_config),
         }),
     );
 

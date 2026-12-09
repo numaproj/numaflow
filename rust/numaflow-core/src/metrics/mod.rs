@@ -14,7 +14,7 @@ use prometheus_client::metrics::histogram::Histogram;
 use prometheus_client::registry::Registry;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -212,11 +212,13 @@ pub(crate) enum PipelineComponents<C: crate::typ::NumaflowTypeConfig> {
     Reduce(UserDefinedReduce),
 }
 
-/// WatermarkFetcherState holds watermark handle and partition count for fetching watermarks
+/// WatermarkFetcherState holds watermark handle and the partitions to report watermarks for.
 #[derive(Clone)]
 pub(crate) struct WatermarkFetcherState {
     pub(crate) watermark_handle: WatermarkHandle,
-    pub(crate) partitions: Vec<u16>,
+    /// Partitions this pod reads, per ingress edge (from vertex). Buffers are edge-owned, so
+    /// each edge has its own partitions. Empty for a source, which reports partition 0.
+    pub(crate) partitions: HashMap<&'static str, Vec<u16>>,
 }
 
 /// Process-bound state for the metrics server.
@@ -1741,12 +1743,26 @@ pub async fn watermark_handler(
         WatermarkHandle::ISB(isb_handle) => {
             let handle_clone = isb_handle.clone();
 
-            // For reduce vertices, only return partition 0 since they read from single partition
-            // For other vertex types, fetch watermarks for all partitions
-            // watermark_fetcher_state.partition_count will already be set to 1 for reduce vertex
-            for partition_idx in watermark_fetcher_state.partitions.iter() {
+            // With `from`, report only that edge's partitions. Without it, report every
+            // partition this pod reads, each as the min across the edges that have it.
+            let partition_idxs: Vec<u16> = match params.from.as_deref() {
+                Some(from) => watermark_fetcher_state
+                    .partitions
+                    .get(from)
+                    .cloned()
+                    .unwrap_or_default(),
+                None => watermark_fetcher_state
+                    .partitions
+                    .values()
+                    .flatten()
+                    .copied()
+                    .collect::<BTreeSet<u16>>()
+                    .into_iter()
+                    .collect(),
+            };
+            for partition_idx in partition_idxs {
                 let watermark = handle_clone
-                    .fetch_head_watermark(params.from.as_deref(), *partition_idx)
+                    .fetch_head_watermark(params.from.as_deref(), partition_idx)
                     .await;
                 partitions.insert(partition_idx.to_string(), watermark.timestamp_millis());
             }

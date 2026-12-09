@@ -1054,8 +1054,8 @@ List of customized sidecar containers belonging to the pod.
 <em>(Optional)</em>
 <p>
 
-Number of partitions of the vertex owned buffers. It applies to udf and
-sink vertices only.
+Number of partitions of the buffers on each incoming edge of the vertex.
+It applies to udf and sink vertices only.
 </p>
 
 </td>

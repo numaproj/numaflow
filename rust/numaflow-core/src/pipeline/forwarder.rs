@@ -95,6 +95,24 @@ fn reader_streams(
         .collect()
 }
 
+/// Partitions a vertex reads on each ingress edge, keyed by the edge's from vertex.
+fn ingress_partitions(
+    from_vertex_config: &[config::pipeline::FromVertexConfig],
+) -> std::collections::HashMap<&'static str, Vec<u16>> {
+    from_vertex_config
+        .iter()
+        .map(|from_vertex| {
+            let partitions = from_vertex
+                .reader_config
+                .streams
+                .iter()
+                .map(|stream| stream.partition)
+                .collect();
+            (from_vertex.name, partitions)
+        })
+        .collect()
+}
+
 pub(crate) async fn start_forwarder(
     cln_token: CancellationToken,
     config: PipelineConfig,

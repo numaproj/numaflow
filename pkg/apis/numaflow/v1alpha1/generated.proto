@@ -250,7 +250,7 @@ message AbstractVertex {
   // +optional
   repeated .k8s.io.api.core.v1.Container sidecars = 12;
 
-  // Number of partitions of the vertex owned buffers.
+  // Number of partitions of the buffers on each incoming edge of the vertex.
   // It applies to udf and sink vertices only.
   // +optional
   optional int32 partitions = 13;
