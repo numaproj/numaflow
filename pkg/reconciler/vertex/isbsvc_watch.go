@@ -21,9 +21,7 @@ import (
 
 	"go.uber.org/zap"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
-	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dfv1 "github.com/numaproj/numaflow/pkg/apis/numaflow/v1alpha1"
@@ -50,19 +48,5 @@ func VerticesUsingISBSvc(c client.Reader) handler.TypedMapFunc[*dfv1.InterStepBu
 			}
 		}
 		return requests
-	}
-}
-
-// ISBSvcTurnedHealthy passes only the updates where an ISB Service goes from unhealthy to healthy.
-// A Vertex reconciled while its ISB Service was unhealthy is left Failed and retried with backoff,
-// so without this it can stay Failed long after the ISB Service recovers.
-func ISBSvcTurnedHealthy() predicate.TypedPredicate[*dfv1.InterStepBufferService] {
-	return predicate.TypedFuncs[*dfv1.InterStepBufferService]{
-		CreateFunc: func(event.TypedCreateEvent[*dfv1.InterStepBufferService]) bool { return false },
-		UpdateFunc: func(e event.TypedUpdateEvent[*dfv1.InterStepBufferService]) bool {
-			return !e.ObjectOld.Status.IsHealthy() && e.ObjectNew.Status.IsHealthy()
-		},
-		DeleteFunc:  func(event.TypedDeleteEvent[*dfv1.InterStepBufferService]) bool { return false },
-		GenericFunc: func(event.TypedGenericEvent[*dfv1.InterStepBufferService]) bool { return false },
 	}
 }

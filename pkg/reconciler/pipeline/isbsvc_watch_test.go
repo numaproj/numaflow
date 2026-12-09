@@ -18,13 +18,16 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dfv1 "github.com/numaproj/numaflow/pkg/apis/numaflow/v1alpha1"
@@ -57,4 +60,14 @@ func TestPipelinesUsingISBSvc(t *testing.T) {
 
 	unused := &dfv1.InterStepBufferService{ObjectMeta: metav1.ObjectMeta{Name: "unused", Namespace: testNamespace}}
 	assert.Empty(t, mapFn(context.Background(), unused))
+}
+
+func TestPipelinesUsingISBSvc_ListError(t *testing.T) {
+	cl := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return errors.New("list failed")
+		},
+	}).Build()
+	isbSvc := &dfv1.InterStepBufferService{ObjectMeta: metav1.ObjectMeta{Name: dfv1.DefaultISBSvcName, Namespace: testNamespace}}
+	assert.Empty(t, PipelinesUsingISBSvc(cl)(context.Background(), isbSvc))
 }

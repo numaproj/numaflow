@@ -231,7 +231,7 @@ func Start(namespaced bool, managedNamespace string) {
 	// Watch ISB Services, and enqueue the Pipelines using one when it turns healthy
 	if err := pipelineController.Watch(source.Kind(mgr.GetCache(), &dfv1.InterStepBufferService{},
 		handler.TypedEnqueueRequestsFromMapFunc(plctrl.PipelinesUsingISBSvc(mgr.GetClient())),
-		vertexctrl.ISBSvcTurnedHealthy())); err != nil {
+		reconciler.ISBSvcTurnedHealthy())); err != nil {
 		logger.Fatalw("Unable to watch ISB Services", zap.Error(err))
 	}
 
@@ -273,7 +273,7 @@ func Start(namespaced bool, managedNamespace string) {
 	// Watch ISB Services, and enqueue the Vertices using one when it turns healthy
 	if err := vertexController.Watch(source.Kind(mgr.GetCache(), &dfv1.InterStepBufferService{},
 		handler.TypedEnqueueRequestsFromMapFunc(vertexctrl.VerticesUsingISBSvc(mgr.GetClient())),
-		vertexctrl.ISBSvcTurnedHealthy())); err != nil {
+		reconciler.ISBSvcTurnedHealthy())); err != nil {
 		logger.Fatalw("Unable to watch ISB Services", zap.Error(err))
 	}
 
