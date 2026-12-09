@@ -69,14 +69,16 @@ Buffers are owned by the edge. Each edge `from` → `to` has its own set of buff
 
 A partition is one buffer on an edge. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
 
-`N` is the `partitions` count of the `to` vertex. It defaults to 1, and it is always 1 when the `to` vertex is a non-keyed Reduce. All the incoming edges of a vertex therefore have the same number of partitions. A vertex with `partitions: 3` and two incoming edges reads 6 buffers.
+`N` is the `partitions` count of the `to` vertex. It defaults to 1, and it is always 1 when the `to` vertex is a non-keyed Reduce.
+
+A vertex reads the sum of the partitions of its incoming edges. Today every incoming edge takes the `to` vertex's `partitions`, so a vertex with `partitions: 3` and two incoming edges reads 3 + 3 = 6 buffers. Buffers are owned by the edge, so a per-edge partition count can be added later for Map and Sink. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge.
 
 **Writing.** The writer picks a partition for each message by hashing:
 
 - the message keys, if the `to` vertex is a Reduce, or a Map or Sink with [ordered processing](../user-guide/reference/ordered-processing.md) enabled;
 - the message offset otherwise, which spreads messages evenly across the partitions.
 
-Every incoming edge of a vertex uses the same partition count and the same hash. So a key lands on the same partition index on every incoming edge, and partition `i` of all the incoming edges together makes up one logical partition of the `to` vertex.
+Every incoming edge of a Reduce uses the same partition count and the same hash. So a key lands on the same partition index on every incoming edge, and partition `i` of all the incoming edges together makes up one logical partition of the `to` vertex.
 
 **Reading.**
 
