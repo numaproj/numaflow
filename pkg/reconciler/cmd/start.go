@@ -228,6 +228,13 @@ func Start(namespaced bool, managedNamespace string) {
 		logger.Fatalw("Unable to watch Deployments", zap.Error(err))
 	}
 
+	// Watch ISB Services, and enqueue the Pipelines using one when it turns healthy
+	if err := pipelineController.Watch(source.Kind(mgr.GetCache(), &dfv1.InterStepBufferService{},
+		handler.TypedEnqueueRequestsFromMapFunc(plctrl.PipelinesUsingISBSvc(mgr.GetClient())),
+		reconciler.ISBSvcTurnedHealthy())); err != nil {
+		logger.Fatalw("Unable to watch ISB Services", zap.Error(err))
+	}
+
 	// Vertex controller
 	autoscaler := scaling.NewScaler(mgr.GetClient(), scaling.WithWorkers(20))
 	vertexController, err := controller.New(dfv1.ControllerVertex, mgr, controller.Options{
@@ -266,7 +273,7 @@ func Start(namespaced bool, managedNamespace string) {
 	// Watch ISB Services, and enqueue the Vertices using one when it turns healthy
 	if err := vertexController.Watch(source.Kind(mgr.GetCache(), &dfv1.InterStepBufferService{},
 		handler.TypedEnqueueRequestsFromMapFunc(vertexctrl.VerticesUsingISBSvc(mgr.GetClient())),
-		vertexctrl.ISBSvcTurnedHealthy())); err != nil {
+		reconciler.ISBSvcTurnedHealthy())); err != nil {
 		logger.Fatalw("Unable to watch ISB Services", zap.Error(err))
 	}
 
