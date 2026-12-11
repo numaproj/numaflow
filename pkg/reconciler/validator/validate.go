@@ -39,3 +39,19 @@ func validateScaleBounds(scale dfv1.Scale) error {
 	}
 	return nil
 }
+
+// validateRateLimit checks the TPS bounds of a rate limit. The rate limiter
+// ramps up from min to max (an unset max is 0), so min must not exceed max.
+func validateRateLimit(rl *dfv1.RateLimit) error {
+	if rl == nil || rl.Min == nil {
+		return nil
+	}
+	var max uint64
+	if rl.Max != nil {
+		max = *rl.Max
+	}
+	if *rl.Min > max {
+		return fmt.Errorf("rateLimit min (%d) must not be greater than max (%d)", *rl.Min, max)
+	}
+	return nil
+}
