@@ -116,7 +116,7 @@ mod tests {
     use super::*;
     use axum::body::Body;
     use axum::http::Request;
-    use rustls::crypto::ring::default_provider;
+    use rustls::crypto::aws_lc_rs::default_provider;
     use std::sync::Arc;
     use tempfile::tempdir;
     use tokio::time::sleep;
