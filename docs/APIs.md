@@ -1054,8 +1054,11 @@ List of customized sidecar containers belonging to the pod.
 <em>(Optional)</em>
 <p>
 
-Number of partitions of the buffers on each incoming edge of the vertex.
-It applies to udf and sink vertices only.
+Number of partitions of the buffers on the incoming edges of the vertex.
+It is the default for each incoming edge, and an edge can override it
+with its own “partitions”. For a Reduce vertex, or a Map or Sink vertex
+with ordered processing, it is also the number of replicas. It applies
+to udf and sink vertices only.
 </p>
 
 </td>
@@ -2771,6 +2774,30 @@ OnFull specifies the behaviour for the write actions when the inter step
 buffer is full. There are currently two options, retryUntilSuccess and
 discardLatest. if not provided, the default value is set to
 “retryUntilSuccess”
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>partitions</code></br> <em> int32 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+Number of partitions of the buffer on this edge. Each partition is a
+separate JetStream stream. If not set, it defaults to the “partitions”
+of the “to” vertex, or 1 if that is not set either. Every incoming edge
+of a Reduce vertex, or of a Map or Sink vertex with ordered processing,
+must resolve to the same partition count. It is always 1 when the “to”
+vertex is a non-keyed Reduce.
 </p>
 
 </td>

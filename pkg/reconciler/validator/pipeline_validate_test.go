@@ -2195,3 +2195,65 @@ func Test_validateUniqueBufferNames(t *testing.T) {
 		assert.ErrorContains(t, err, "both generate the buffer name")
 	})
 }
+
+func TestValidateEdgePartitions(t *testing.T) {
+	join := func(to dfv1.AbstractVertex, ordered *dfv1.Ordered, xPartitions, yPartitions *int32) dfv1.Pipeline {
+		to.Name = "z"
+		return dfv1.Pipeline{
+			ObjectMeta: metav1.ObjectMeta{Name: "pl", Namespace: "ns"},
+			Spec: dfv1.PipelineSpec{
+				Ordered: ordered,
+				Vertices: []dfv1.AbstractVertex{
+					{Name: "x", Source: &dfv1.Source{Generator: &dfv1.GeneratorSource{}}},
+					{Name: "y", Source: &dfv1.Source{Generator: &dfv1.GeneratorSource{}}},
+					to,
+				},
+				Edges: []dfv1.Edge{
+					{From: "x", To: "z", Partitions: xPartitions},
+					{From: "y", To: "z", Partitions: yPartitions},
+				},
+			},
+		}
+	}
+	mapVertex := dfv1.AbstractVertex{UDF: &dfv1.UDF{Container: &dfv1.Container{Image: "test"}}}
+	keyedReduce := dfv1.AbstractVertex{UDF: &dfv1.UDF{GroupBy: &dfv1.GroupBy{Keyed: true}}}
+	nonKeyedReduce := dfv1.AbstractVertex{UDF: &dfv1.UDF{GroupBy: &dfv1.GroupBy{}}}
+	withPartitions := func(v dfv1.AbstractVertex, n int32) dfv1.AbstractVertex {
+		v.Partitions = ptr.To(n)
+		return v
+	}
+	ordered := &dfv1.Ordered{Enabled: true}
+
+	tests := []struct {
+		name    string
+		pl      dfv1.Pipeline
+		wantErr string
+	}{
+		{name: "map join with different edge partitions", pl: join(mapVertex, nil, ptr.To[int32](2), ptr.To[int32](3))},
+		{name: "map join with one edge overriding the vertex partitions", pl: join(withPartitions(mapVertex, 3), nil, ptr.To[int32](2), nil)},
+		{name: "edge partitions smaller than 1", pl: join(mapVertex, nil, ptr.To[int32](0), nil), wantErr: "partitions should not be smaller than 1"},
+		{name: "edge partitions > 1 into a non-keyed reduce", pl: join(nonKeyedReduce, nil, ptr.To[int32](2), nil), wantErr: "non-keyed reduce"},
+		{name: "reduce join with the same edge partitions", pl: join(keyedReduce, nil, ptr.To[int32](3), ptr.To[int32](3))},
+		{name: "reduce join with edge partitions matching the vertex", pl: join(withPartitions(keyedReduce, 3), nil, ptr.To[int32](3), nil)},
+		{name: "reduce join with different edge partitions", pl: join(keyedReduce, nil, ptr.To[int32](2), ptr.To[int32](3)), wantErr: "should have the same partitions"},
+		{name: "reduce join with one edge not set", pl: join(keyedReduce, nil, ptr.To[int32](2), nil), wantErr: "should have the same partitions"},
+		{name: "reduce join with edge partitions not matching the vertex", pl: join(withPartitions(keyedReduce, 2), nil, ptr.To[int32](3), ptr.To[int32](3)), wantErr: "should have the same partitions"},
+		{name: "ordered map join with the same edge partitions", pl: join(mapVertex, ordered, ptr.To[int32](2), ptr.To[int32](2))},
+		{name: "ordered map join with different edge partitions", pl: join(mapVertex, ordered, ptr.To[int32](2), ptr.To[int32](3)), wantErr: "should have the same partitions"},
+		{name: "vertex level ordered disabled allows different edge partitions", pl: join(func() dfv1.AbstractVertex {
+			v := mapVertex
+			v.Ordered = &dfv1.Ordered{Enabled: false}
+			return v
+		}(), ordered, ptr.To[int32](2), ptr.To[int32](3))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateEdgePartitions(tt.pl)
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}

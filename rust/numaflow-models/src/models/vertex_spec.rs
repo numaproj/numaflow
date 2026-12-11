@@ -66,7 +66,7 @@ pub struct VertexSpec {
     pub node_selector: Option<::std::collections::HashMap<String, String>>,
     #[serde(rename = "ordered", skip_serializing_if = "Option::is_none")]
     pub ordered: Option<Box<crate::models::Ordered>>,
-    /// Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.
+    /// Number of partitions of the buffers on the incoming edges of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.
     #[serde(rename = "partitions", skip_serializing_if = "Option::is_none")]
     pub partitions: Option<i32>,
     #[serde(rename = "pipelineName")]

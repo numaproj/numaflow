@@ -19697,7 +19697,7 @@
           "description": "Ordered enables ordered processing for this vertex, overrides pipeline-level setting. When enabled, messages will be processed in order based on their event time. Note: Reduce vertices ignore this setting as they are already partitioned."
         },
         "partitions": {
-          "description": "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
+          "description": "Number of partitions of the buffers on the incoming edges of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
           "format": "int32",
           "type": "integer"
         },
@@ -19890,6 +19890,11 @@
         "onFull": {
           "description": "OnFull specifies the behaviour for the write actions when the inter step buffer is full. There are currently two options, retryUntilSuccess and discardLatest. if not provided, the default value is set to \"retryUntilSuccess\"",
           "type": "string"
+        },
+        "partitions": {
+          "description": "Number of partitions of the buffer on this edge. Each partition is a separate JetStream stream. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+          "format": "int32",
+          "type": "integer"
         },
         "to": {
           "type": "string"
@@ -20187,6 +20192,11 @@
         "onFull": {
           "description": "OnFull specifies the behaviour for the write actions when the inter step buffer is full. There are currently two options, retryUntilSuccess and discardLatest. if not provided, the default value is set to \"retryUntilSuccess\"",
           "type": "string"
+        },
+        "partitions": {
+          "description": "Number of partitions of the buffer on this edge. Each partition is a separate JetStream stream. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+          "format": "int32",
+          "type": "integer"
         },
         "to": {
           "type": "string"
@@ -23190,7 +23200,7 @@
           "description": "Ordered enables ordered processing for this vertex, overrides pipeline-level setting. When enabled, messages will be processed in order based on their event time. Note: Reduce vertices ignore this setting as they are already partitioned."
         },
         "partitions": {
-          "description": "Number of partitions of the buffers on each incoming edge of the vertex. It applies to udf and sink vertices only.",
+          "description": "Number of partitions of the buffers on the incoming edges of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
           "format": "int32",
           "type": "integer"
         },

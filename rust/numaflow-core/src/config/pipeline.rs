@@ -554,7 +554,12 @@ impl PipelineConfig {
 
         let mut from_vertex_config = vec![];
         for edge in from_edges {
-            let partition_count = edge.to_vertex_partition_count.unwrap_or_default() as u16;
+            // The controller resolves the partitions of each edge; older specs only carry the
+            // partitions of the to vertex.
+            let partition_count = edge
+                .partitions
+                .or(edge.to_vertex_partition_count)
+                .unwrap_or_default() as u16;
             let from_partition_count = edge.from_vertex_partition_count.unwrap_or_default() as u16;
 
             // Buffers are edge-owned, so the stream name embeds both ends of the edge
@@ -614,7 +619,10 @@ impl PipelineConfig {
 
         let mut to_vertex_config = vec![];
         for edge in to_edges {
-            let partition_count = edge.to_vertex_partition_count.unwrap_or_default() as u16;
+            let partition_count = edge
+                .partitions
+                .or(edge.to_vertex_partition_count)
+                .unwrap_or_default() as u16;
 
             let streams: Vec<Stream> = (0..partition_count)
                 .map(|i| {
@@ -1991,6 +1999,27 @@ mod tests {
             .map(|f| f.reader_config.streams.len())
             .sum();
         assert_eq!(total, 6);
+    }
+
+    /// Each edge can have its own partitions. The edge partitions override the partitions of
+    /// the to vertex, so a join of x (2 partitions) and y (3 partitions) reads 2 + 3 = 5 buffers.
+    #[test]
+    fn test_unordered_join_with_different_edge_partitions() {
+        let pipeline_cfg_base64 = "eyJtZXRhZGF0YSI6eyJuYW1lIjoiaiIsIm5hbWVzcGFjZSI6ImRlZmF1bHQiLCJjcmVhdGlvblRpbWVzdGFtcCI6bnVsbH0sInNwZWMiOnsibmFtZSI6InoiLCJ1ZGYiOnsiY29udGFpbmVyIjp7InRlbXBsYXRlIjoiZGVmYXVsdCJ9fSwibGltaXRzIjp7InJlYWRCYXRjaFNpemUiOjUwMCwicmVhZFRpbWVvdXQiOiIxcyIsImJ1ZmZlck1heExlbmd0aCI6MzAwMDAsImJ1ZmZlclVzYWdlTGltaXQiOjgwfSwic2NhbGUiOnsibWluIjoxfSwicGlwZWxpbmVOYW1lIjoianAiLCJpbnRlclN0ZXBCdWZmZXJTZXJ2aWNlTmFtZSI6IiIsInJlcGxpY2FzIjowLCJmcm9tRWRnZXMiOlt7ImZyb20iOiJ4IiwidG8iOiJ6IiwiY29uZGl0aW9ucyI6bnVsbCwiZnJvbVZlcnRleFR5cGUiOiJTb3VyY2UiLCJmcm9tVmVydGV4UGFydGl0aW9uQ291bnQiOjEsImZyb21WZXJ0ZXhMaW1pdHMiOnsicmVhZEJhdGNoU2l6ZSI6NTAwLCJyZWFkVGltZW91dCI6IjFzIiwiYnVmZmVyTWF4TGVuZ3RoIjozMDAwMCwiYnVmZmVyVXNhZ2VMaW1pdCI6ODB9LCJ0b1ZlcnRleFR5cGUiOiJNYXAiLCJ0b1ZlcnRleFBhcnRpdGlvbkNvdW50IjoxLCJ0b1ZlcnRleExpbWl0cyI6eyJyZWFkQmF0Y2hTaXplIjo1MDAsInJlYWRUaW1lb3V0IjoiMXMiLCJidWZmZXJNYXhMZW5ndGgiOjMwMDAwLCJidWZmZXJVc2FnZUxpbWl0Ijo4MH0sInBhcnRpdGlvbnMiOjJ9LHsiZnJvbSI6InkiLCJ0byI6InoiLCJjb25kaXRpb25zIjpudWxsLCJmcm9tVmVydGV4VHlwZSI6IlNvdXJjZSIsImZyb21WZXJ0ZXhQYXJ0aXRpb25Db3VudCI6MSwiZnJvbVZlcnRleExpbWl0cyI6eyJyZWFkQmF0Y2hTaXplIjo1MDAsInJlYWRUaW1lb3V0IjoiMXMiLCJidWZmZXJNYXhMZW5ndGgiOjMwMDAwLCJidWZmZXJVc2FnZUxpbWl0Ijo4MH0sInRvVmVydGV4VHlwZSI6Ik1hcCIsInRvVmVydGV4UGFydGl0aW9uQ291bnQiOjEsInRvVmVydGV4TGltaXRzIjp7InJlYWRCYXRjaFNpemUiOjUwMCwicmVhZFRpbWVvdXQiOiIxcyIsImJ1ZmZlck1heExlbmd0aCI6MzAwMDAsImJ1ZmZlclVzYWdlTGltaXQiOjgwfSwicGFydGl0aW9ucyI6M31dLCJ3YXRlcm1hcmsiOnsibWF4RGVsYXkiOiIwcyJ9fSwic3RhdHVzIjp7InBoYXNlIjoiIiwicmVwbGljYXMiOjAsImRlc2lyZWRSZXBsaWNhcyI6MCwibGFzdFNjYWxlZEF0IjpudWxsfX0=";
+        let env_vars = [("NUMAFLOW_ISBSVC_JETSTREAM_URL", "localhost:4222")];
+        let config = PipelineConfig::load(pipeline_cfg_base64.to_string(), env_vars).unwrap();
+
+        let [x_edge, y_edge] = config.from_vertex_config.as_slice() else {
+            panic!("expected two ingress edges");
+        };
+        let names = |f: &FromVertexConfig| -> Vec<&str> {
+            f.reader_config.streams.iter().map(|s| s.name).collect()
+        };
+        assert_eq!(names(x_edge), vec!["default-jp-x-z-0", "default-jp-x-z-1"]);
+        assert_eq!(
+            names(y_edge),
+            vec!["default-jp-y-z-0", "default-jp-y-z-1", "default-jp-y-z-2"]
+        );
     }
 
     /// An ordered join is co-partitioned: replica i reads partition i of every edge.

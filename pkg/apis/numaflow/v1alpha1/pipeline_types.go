@@ -121,17 +121,41 @@ func (p Pipeline) ListAllEdges() []Edge {
 	return edges
 }
 
-// NumOfPartitions returns the number of partitions for a vertex.
+// NumOfPartitions returns the number of partitions of a vertex, i.e. the partition index range a
+// Reduce or ordered Map/Sink vertex reads on each incoming edge, which is also its replica count.
+// It is the vertex's own "partitions" if set. Otherwise, it is the partitions set on its incoming
+// edges, which validation requires to be the same for a Reduce or ordered vertex.
 func (p Pipeline) NumOfPartitions(vertex string) int {
 	v := p.GetVertex(vertex)
 	if v == nil {
 		return 0
 	}
-	partitions := 1
-	if v.Partitions != nil {
-		partitions = v.GetPartitionCount()
+	if v.Partitions != nil || v.IsASource() || (v.IsReduceUDF() && !v.UDF.GroupBy.Keyed) {
+		return v.GetPartitionCount()
 	}
-	return partitions
+	for _, e := range p.GetFromEdges(vertex) {
+		if e.Partitions != nil && *e.Partitions >= 1 {
+			return int(*e.Partitions)
+		}
+	}
+	return 1
+}
+
+// GetEdgePartitionCount returns the number of partitions of the buffer on an edge. It is the
+// partitions set on the edge, or the "partitions" of the to vertex if not set. A non-keyed Reduce
+// always has 1. It returns 0 if the to vertex does not exist.
+func (p Pipeline) GetEdgePartitionCount(e Edge) int {
+	v := p.GetVertex(e.To)
+	if v == nil {
+		return 0
+	}
+	if v.IsASource() || (v.IsReduceUDF() && !v.UDF.GroupBy.Keyed) {
+		return 1
+	}
+	if e.Partitions != nil && *e.Partitions >= 1 {
+		return int(*e.Partitions)
+	}
+	return v.GetPartitionCount()
 }
 
 // FindVertexWithBuffer returns the downstream (to) vertex of the edge that owns the
@@ -140,7 +164,7 @@ func (p Pipeline) NumOfPartitions(vertex string) int {
 // {ns}-{pl}-{from}-{to}-{partition}; we match on the edge and return the to vertex.
 func (p Pipeline) FindVertexWithBuffer(buffer string) *AbstractVertex {
 	for _, e := range p.ListAllEdges() {
-		for _, b := range GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.NumOfPartitions(e.To)) {
+		for _, b := range GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.GetEdgePartitionCount(e)) {
 			if buffer == b {
 				return p.GetVertex(e.To)
 			}
@@ -174,7 +198,7 @@ func (p Pipeline) GetFromEdges(vertexName string) []Edge {
 func (p Pipeline) GetAllBuffers() []string {
 	r := []string{}
 	for _, e := range p.ListAllEdges() {
-		r = append(r, GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.NumOfPartitions(e.To))...)
+		r = append(r, GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.GetEdgePartitionCount(e))...)
 	}
 	return r
 }
@@ -183,7 +207,7 @@ func (p Pipeline) GetAllBuffers() []string {
 func (p Pipeline) GetFromBuffers(vertexName string) []string {
 	r := []string{}
 	for _, e := range p.GetFromEdges(vertexName) {
-		r = append(r, GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.NumOfPartitions(e.To))...)
+		r = append(r, GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.GetEdgePartitionCount(e))...)
 	}
 	return r
 }
@@ -192,7 +216,7 @@ func (p Pipeline) GetFromBuffers(vertexName string) []string {
 func (p Pipeline) GetToBuffers(vertexName string) []string {
 	r := []string{}
 	for _, e := range p.GetToEdges(vertexName) {
-		r = append(r, GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.NumOfPartitions(e.To))...)
+		r = append(r, GenerateBufferNames(p.Namespace, p.Name, e.From, e.To, p.GetEdgePartitionCount(e))...)
 	}
 	return r
 }

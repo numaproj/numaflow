@@ -30,6 +30,13 @@ type Edge struct {
 	// +kubebuilder:validation:Enum=retryUntilSuccess;discardLatest
 	// +optional
 	OnFull *BufferFullWritingStrategy `json:"onFull,omitempty" protobuf:"bytes,4,opt,name=onFull"`
+	// Number of partitions of the buffer on this edge. Each partition is a separate JetStream stream.
+	// If not set, it defaults to the "partitions" of the "to" vertex, or 1 if that is not set either.
+	// Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing,
+	// must resolve to the same partition count. It is always 1 when the "to" vertex is a non-keyed Reduce.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	Partitions *int32 `json:"partitions,omitempty" protobuf:"bytes,5,opt,name=partitions"`
 }
 
 // CombinedEdge is a combination of Edge and some other properties such as vertex type, partitions, limits.
@@ -62,6 +69,16 @@ func (ce CombinedEdge) GetFromVertexPartitions() int {
 		return 1
 	}
 	return int(*ce.FromVertexPartitionCount)
+}
+
+// GetPartitionCount returns the number of partitions of the buffer on this edge.
+// The controller resolves the edge's partitions (edge override or the to vertex's partitions)
+// before setting it, and falls back to the to vertex's partition count for older specs.
+func (ce CombinedEdge) GetPartitionCount() int {
+	if ce.Partitions != nil && *ce.Partitions >= 1 {
+		return int(*ce.Partitions)
+	}
+	return ce.GetToVertexPartitionCount()
 }
 
 func (ce CombinedEdge) GetToVertexPartitionCount() int {

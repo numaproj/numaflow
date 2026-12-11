@@ -70,9 +70,18 @@ With the JetStream ISB Service, each [partition](#partitions) in a buffer is Jet
 
 A [buffer](#buffer) on an edge can have more than one partition. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
 
-`N` is the `partitions` count of the `to` vertex. It defaults to 1, and it is always 1 when the `to` vertex is a non-keyed Reduce.
+`N` is the `partitions` of the edge if set. Otherwise it is the `partitions` of the `to` vertex, which defaults to 1. It is always 1 when the `to` vertex is a non-keyed Reduce.
 
-A vertex reads the sum of the partitions of its incoming edges. Today every incoming edge takes the `to` vertex's `partitions`, so a vertex with `partitions: 3` and two incoming edges reads 3 + 3 = 6 buffers. Buffers are owned by the edge, so a per-edge partition count can be added later for Map and Sink. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge.
+```yaml
+edges:
+  - from: x
+    to: z
+    partitions: 2 # overrides the partitions of z for this edge
+  - from: y
+    to: z         # uses the partitions of z
+```
+
+A vertex reads the sum of the partitions of its incoming edges, so a Map vertex `z` with `partitions: 3` joining `x` (with `partitions: 2` on the edge) and `y` reads 2 + 3 = 5 buffers. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge. The validation rejects a pipeline where they differ.
 
 **Writing.** The writer picks a partition for each message by hashing:
 
