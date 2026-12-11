@@ -5336,6 +5336,32 @@ performance
 
 </tr>
 
+<tr>
+
+<td>
+
+<code>external</code></br> <em>
+<a href="#numaflow.numaproj.io/v1alpha1.JetStreamConfig">
+JetStreamConfig </a> </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+External points this ISB Service at an existing NATS JetStream cluster
+instead of deploying one. When set, Numaflow does not create a
+StatefulSet for NATS, and all the other fields of this JetStream spec
+are ignored. “url” is required. “streamConfig” accepts the same YAML as
+“bufferConfig” and is merged with the default configuration in
+numaflow-controller-config.
+</p>
+
+</td>
+
+</tr>
+
 </tbody>
 
 </table>
@@ -5348,7 +5374,8 @@ JetStreamConfig
 <p>
 
 (<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.BufferServiceConfig">BufferServiceConfig</a>)
+<a href="#numaflow.numaproj.io/v1alpha1.BufferServiceConfig">BufferServiceConfig</a>,
+<a href="#numaflow.numaproj.io/v1alpha1.JetStreamBufferService">JetStreamBufferService</a>)
 </p>
 
 <p>
@@ -5435,6 +5462,27 @@ JetStream (NATS) URL
 <p>
 
 TLS enabled or not
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>tls</code></br> <em> <a href="#numaflow.numaproj.io/v1alpha1.TLS">
+TLS </a> </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+TLS configuration for connecting to the JetStream service, such as a
+private CA. Setting it enables TLS.
 </p>
 
 </td>
@@ -13854,6 +13902,7 @@ TLS
 <p>
 
 (<em>Appears on:</em>
+<a href="#numaflow.numaproj.io/v1alpha1.JetStreamConfig">JetStreamConfig</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.JetStreamSource">JetStreamSource</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.KafkaSink">KafkaSink</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.KafkaSource">KafkaSource</a>,

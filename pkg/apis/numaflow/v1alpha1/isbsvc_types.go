@@ -74,6 +74,11 @@ func (isbs InterStepBufferService) GetType() ISBSvcType {
 	return ISBSvcTypeUnknown
 }
 
+// IsExternalJetStream returns true if the ISB Service points at an existing NATS JetStream cluster.
+func (isbs InterStepBufferService) IsExternalJetStream() bool {
+	return isbs.Spec.JetStream.IsExternal()
+}
+
 // InterStepBufferServiceList is the list of InterStepBufferService resources
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 type InterStepBufferServiceList struct {

@@ -33,6 +33,14 @@ func TestValidateISBServiceCreate(t *testing.T) {
 	assert.True(t, r.Allowed)
 }
 
+func TestValidateISBServiceCreateExternalJetStream(t *testing.T) {
+	isbsvc := fakeJetStreamISBSvc()
+	isbsvc.Spec.JetStream.External = &dfv1.JetStreamConfig{URL: "nats://nats.infra.svc:4222"}
+	v := NewISBServiceValidator(nil, isbsvc)
+	r := v.ValidateCreate(contextWithLogger(t))
+	assert.False(t, r.Allowed)
+}
+
 func TestValidateISBServiceUpdate(t *testing.T) {
 	testCases := []struct {
 		name string
