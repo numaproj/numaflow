@@ -263,6 +263,69 @@ impl TryFrom<PbqStorage> for StorageConfig {
     }
 }
 
+/// Turns off lowest-watermark-first reading for a reduce join when set to "false".
+pub(crate) const ENV_REDUCE_JOIN_LWF_ENABLED: &str = "NUMAFLOW_REDUCE_JOIN_LWF_ENABLED";
+/// Overrides the max watermark skew (in milliseconds) between the incoming edges of a reduce join.
+pub(crate) const ENV_REDUCE_JOIN_MAX_SKEW_MS: &str = "NUMAFLOW_REDUCE_JOIN_MAX_SKEW_MS";
+
+impl AlignedWindowConfig {
+    /// Default max watermark skew between the incoming edges of a reduce join. No window can close
+    /// before the slowest edge passes its end, so reading more than a window length ahead only
+    /// grows the window state.
+    pub(crate) fn join_max_skew(&self) -> Duration {
+        match &self.window_type {
+            AlignedWindowType::Fixed(fixed) => fixed.length,
+            AlignedWindowType::Sliding(sliding) => sliding.length,
+        }
+    }
+}
+
+impl UnalignedWindowConfig {
+    /// Default max watermark skew between the incoming edges of a reduce join. A session or an
+    /// accumulator is bounded in time only by its timeout.
+    pub(crate) fn join_max_skew(&self) -> Duration {
+        match &self.window_type {
+            UnalignedWindowType::Accumulator(accumulator) => accumulator.timeout,
+            UnalignedWindowType::Session(session) => session.timeout,
+        }
+    }
+}
+
+/// Returns the max watermark skew between the incoming edges of a reduce join, or None if the
+/// reduce vertex reads a single edge or lowest-watermark-first reading is turned off.
+///
+/// With a skew, the reader fetches only the edges whose watermark is within the skew of the
+/// lowest one, so a fast edge cannot run far ahead of a slow one. `default_skew` is the window
+/// length (or timeout), and [ENV_REDUCE_JOIN_MAX_SKEW_MS] overrides it.
+pub(crate) fn reduce_join_max_skew(
+    num_edges: usize,
+    default_skew: Duration,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<Duration>> {
+    if num_edges < 2 {
+        return Ok(None);
+    }
+    if let Some(enabled) = env(ENV_REDUCE_JOIN_LWF_ENABLED) {
+        let enabled: bool = enabled.trim().parse().map_err(|e| {
+            crate::Error::Config(format!(
+                "invalid {ENV_REDUCE_JOIN_LWF_ENABLED} {enabled:?}: {e}"
+            ))
+        })?;
+        if !enabled {
+            return Ok(None);
+        }
+    }
+    match env(ENV_REDUCE_JOIN_MAX_SKEW_MS) {
+        Some(ms) => {
+            let ms: u64 = ms.trim().parse().map_err(|e| {
+                crate::Error::Config(format!("invalid {ENV_REDUCE_JOIN_MAX_SKEW_MS} {ms:?}: {e}"))
+            })?;
+            Ok(Some(Duration::from_millis(ms)))
+        }
+        None => Ok(Some(default_skew)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -962,5 +1025,103 @@ mod tests {
             }
             ReducerConfig::Aligned(_) => panic!("Expected unaligned reducer config"),
         }
+    }
+
+    #[test]
+    fn test_window_join_max_skew() {
+        let fixed = AlignedWindowConfig {
+            window_type: AlignedWindowType::Fixed(FixedWindowConfig {
+                length: Duration::from_secs(60),
+                streaming: false,
+            }),
+            allowed_lateness: Duration::ZERO,
+            is_keyed: true,
+        };
+        assert_eq!(fixed.join_max_skew(), Duration::from_secs(60));
+
+        let sliding = AlignedWindowConfig {
+            window_type: AlignedWindowType::Sliding(SlidingWindowConfig {
+                length: Duration::from_secs(60),
+                slide: Duration::from_secs(10),
+                streaming: false,
+            }),
+            allowed_lateness: Duration::ZERO,
+            is_keyed: true,
+        };
+        assert_eq!(sliding.join_max_skew(), Duration::from_secs(60));
+
+        let session = UnalignedWindowConfig {
+            window_type: UnalignedWindowType::Session(SessionWindowConfig {
+                timeout: Duration::from_secs(30),
+            }),
+            allowed_lateness: Duration::ZERO,
+            is_keyed: true,
+        };
+        assert_eq!(session.join_max_skew(), Duration::from_secs(30));
+
+        let accumulator = UnalignedWindowConfig {
+            window_type: UnalignedWindowType::Accumulator(AccumulatorWindowConfig {
+                timeout: Duration::from_secs(45),
+            }),
+            allowed_lateness: Duration::ZERO,
+            is_keyed: true,
+        };
+        assert_eq!(accumulator.join_max_skew(), Duration::from_secs(45));
+    }
+
+    #[test]
+    fn test_reduce_join_max_skew() {
+        let window = Duration::from_secs(60);
+        let no_env = |_: &str| None;
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| *name == k)
+                    .map(|(_, v)| v.to_string())
+            }
+        };
+
+        // a single edge is not a join
+        assert_eq!(reduce_join_max_skew(1, window, no_env).unwrap(), None);
+        // on by default for a join, with the window as the skew
+        assert_eq!(
+            reduce_join_max_skew(2, window, no_env).unwrap(),
+            Some(window)
+        );
+        // overridden
+        assert_eq!(
+            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "5000")])).unwrap(),
+            Some(Duration::from_secs(5))
+        );
+        // 0 means only the lowest edges are read
+        assert_eq!(
+            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "0")])).unwrap(),
+            Some(Duration::ZERO)
+        );
+        // turned off
+        assert_eq!(
+            reduce_join_max_skew(
+                2,
+                window,
+                env(&[
+                    (ENV_REDUCE_JOIN_LWF_ENABLED, "false"),
+                    (ENV_REDUCE_JOIN_MAX_SKEW_MS, "5000")
+                ])
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_LWF_ENABLED, "true")])).unwrap(),
+            Some(window)
+        );
+        // invalid values are rejected
+        assert!(
+            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "10s")])).is_err()
+        );
+        assert!(
+            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_LWF_ENABLED, "no")])).is_err()
+        );
     }
 }

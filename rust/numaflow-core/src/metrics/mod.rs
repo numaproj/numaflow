@@ -145,6 +145,7 @@ const JETSTREAM_ISB_BUFFER_ACK_PENDING: &str = "buffer_ack_pending";
 const E2E_TIME: &str = "processing_time";
 const READ_TIME: &str = "read_time";
 const READ_PROCESSING_TIME: &str = "read_processing_time";
+const READ_DEFERRED_TOTAL: &str = "read_deferred";
 const WRITE_PROCESSING_TIME: &str = "write_processing_time";
 const ACK_PROCESSING_TIME: &str = "ack_processing_time";
 const NACK_PROCESSING_TIME: &str = "nack_processing_time";
@@ -600,6 +601,10 @@ pub(crate) struct PipelineForwarderMetrics {
     pub(crate) udf_error_total: Family<Vec<(String, String)>, Counter>,
     pub(crate) critical_error_total: Family<Vec<(String, String)>, Counter>,
 
+    /// Reads of a buffer skipped because its watermark was too far ahead of the lowest incoming
+    /// edge of a reduce join.
+    pub(crate) read_deferred_total: Family<Vec<(String, String)>, Counter>,
+
     // read histograms
     pub(crate) read_processing_time: Family<Vec<(String, String)>, Histogram>,
 
@@ -642,6 +647,7 @@ impl PipelineForwarderMetrics {
             udf_error_total: Family::<Vec<(String, String)>, Counter>::default(),
             critical_error_total: Family::<Vec<(String, String)>, Counter>::default(),
             udf_write_total: Family::<Vec<(String, String)>, Counter>::default(),
+            read_deferred_total: Family::<Vec<(String, String)>, Counter>::default(),
             read_batch_size: Family::<Vec<(String, String)>, Gauge>::default(),
             read_processing_time: Family::<Vec<(String, String)>, Histogram>::new_with_constructor(
                 || {
@@ -1207,6 +1213,11 @@ impl PipelineMetrics {
             READ_ERROR_TOTAL,
             "Total number of Read Errors",
             metrics.forwarder.read_error_total.clone(),
+        );
+        forwarder_registry.register(
+            READ_DEFERRED_TOTAL,
+            "Total number of buffer reads skipped because the buffer's edge was too far ahead of the lowest incoming edge of a reduce join",
+            metrics.forwarder.read_deferred_total.clone(),
         );
         forwarder_registry.register(
             READ_PROCESSING_TIME,

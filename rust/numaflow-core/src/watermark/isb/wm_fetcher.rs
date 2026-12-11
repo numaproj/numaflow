@@ -236,6 +236,17 @@ impl ISBWatermarkFetcher {
         Some(wmb)
     }
 
+    /// Returns the last processed watermark of an edge for a partition, or -1 if it is not known.
+    /// It moves forward as messages read from the edge are handed over, and to the idle watermark
+    /// when the edge is idle.
+    pub(crate) fn last_processed_watermark(&self, from_vertex: &str, partition_idx: u16) -> i64 {
+        self.last_processed_wm
+            .get(from_vertex)
+            .and_then(|partitions| partitions.get(&partition_idx))
+            .copied()
+            .unwrap_or(-1)
+    }
+
     /// Every (edge, partition) this fetcher tracks.
     pub(crate) fn edge_partitions(&self) -> Vec<(&'static str, u16)> {
         self.last_processed_wm
