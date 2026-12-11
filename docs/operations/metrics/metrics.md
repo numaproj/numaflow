@@ -167,6 +167,7 @@ These metrics are emitted by pipeline vertex pods for Inter-Step Buffer operatio
 | `isb_write_time`        | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB write operations, in microseconds |
 | `isb_ack_time`          | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB ack operations, in microseconds   |
 | `isb_nack_time`         | Histogram   | `buffer=<buffer-name>`                    | Processing times of ISB nack operations, in microseconds  |
+| `isb_ack_retry_timeout_total` | Counter | `buffer=<buffer-name>`, `reason=<ack\|nack>` | Total number of acks/nacks given up after retrying past the ISB's ack wait; the ISB redelivers the message |
 
 ## ISB Metrics (NATS JetStream)
 
