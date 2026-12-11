@@ -2,7 +2,7 @@
 
 To achieve higher throughput(> 10K but < 30K tps), users can create [pipelines](../../core-concepts/pipeline.md) with multi-partitioned edges. Multi-partitioned edges are only supported for [pipelines](../../core-concepts/pipeline.md) with JetStream as [Inter-Step Buffer](../../core-concepts/inter-step-buffer.md). Please ensure that the JetStream is provisioned with more nodes to support higher throughput.
 
-Each [edge](../../specifications/edges-buffers-buckets.md#edges) is backed by a [buffer](../../specifications/edges-buffers-buckets.md#buffer), and a buffer has one or more [partitions](../../specifications/edges-buffers-buckets.md#partition). Each partition is a separate JetStream stream.
+Each [edge](../../specifications/edges-buffers-buckets.md#edges) is backed by a [buffer](../../specifications/edges-buffers-buckets.md#buffer), and a buffer has one or more [partitions](../../specifications/edges-buffers-buckets.md#partition). Each partition is backed by a separate stream in the [Inter-Step Buffer](../../core-concepts/inter-step-buffer.md), for example a JetStream stream.
 
 ## Vertex partitions
 

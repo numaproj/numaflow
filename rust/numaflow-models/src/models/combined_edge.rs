@@ -38,7 +38,7 @@ pub struct CombinedEdge {
     /// OnFull specifies the behaviour for the write actions when the inter step buffer is full. There are currently two options, retryUntilSuccess and discardLatest. if not provided, the default value is set to \"retryUntilSuccess\"
     #[serde(rename = "onFull", skip_serializing_if = "Option::is_none")]
     pub on_full: Option<String>,
-    /// Number of partitions of the buffer on this edge. Each partition is a separate JetStream stream. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.
+    /// Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.
     #[serde(rename = "partitions", skip_serializing_if = "Option::is_none")]
     pub partitions: Option<i32>,
     #[serde(rename = "to")]

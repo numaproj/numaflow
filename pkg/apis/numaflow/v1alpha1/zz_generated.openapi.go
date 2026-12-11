@@ -912,7 +912,7 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the buffer on this edge. Each partition is a separate JetStream stream. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+							Description: "Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -1495,7 +1495,7 @@ func schema_pkg_apis_numaflow_v1alpha1_Edge(ref common.ReferenceCallback) common
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the buffer on this edge. Each partition is a separate JetStream stream. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+							Description: "Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
