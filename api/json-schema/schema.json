@@ -22144,6 +22144,52 @@
       },
       "type": "object"
     },
+    "io.numaproj.numaflow.v1alpha1.Ros2Source": {
+      "description": "Ros2Source represents the configuration of a ROS 2 topic source.",
+      "properties": {
+        "batchSize": {
+          "description": "BatchSize is the maximum number of messages per read batch. Defaults to 500.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "channelCapacity": {
+          "description": "ChannelCapacity is the capacity of the internal channel between the ROS spin thread and the async reader. Increase it for bursty publishers. Defaults to 256.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "msgType": {
+          "description": "MsgType is the ROS 2 message type of the topic, e.g. \"sensor_msgs/msg/LaserScan\". It must match the type advertised by the publisher exactly; a mismatch results in no messages being delivered and no error being reported.",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "Namespace is the ROS 2 namespace of the registered node. Defaults to the root namespace.",
+          "type": "string"
+        },
+        "nodeName": {
+          "description": "NodeName is the name of the ROS 2 node Numaflow registers. Defaults to \"numaflow_source\".",
+          "type": "string"
+        },
+        "readTimeoutMs": {
+          "description": "ReadTimeoutMs is how long to wait for messages before returning an empty batch, in milliseconds. Defaults to 1000.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "silenceWarnAfterMs": {
+          "description": "SilenceWarnAfterMs emits a warning when no message has arrived for this many milliseconds, which helps detect silent failures such as discovery never completing. 0 or unset disables the warning.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "topic": {
+          "description": "Topic is the ROS 2 topic to subscribe to, e.g. \"/robot/telemetry\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "topic",
+        "msgType"
+      ],
+      "type": "object"
+    },
     "io.numaproj.numaflow.v1alpha1.SASL": {
       "properties": {
         "gssapi": {
@@ -22737,6 +22783,9 @@
         },
         "pulsar": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.PulsarSource"
+        },
+        "ros2": {
+          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Ros2Source"
         },
         "serving": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingSource"

@@ -6512,6 +6512,32 @@ spec:
                     - subscriptionName
                     - topic
                     type: object
+                  ros2:
+                    properties:
+                      batchSize:
+                        format: int64
+                        type: integer
+                      channelCapacity:
+                        format: int64
+                        type: integer
+                      msgType:
+                        type: string
+                      namespace:
+                        type: string
+                      nodeName:
+                        type: string
+                      readTimeoutMs:
+                        format: int64
+                        type: integer
+                      silenceWarnAfterMs:
+                        format: int64
+                        type: integer
+                      topic:
+                        type: string
+                    required:
+                    - msgType
+                    - topic
+                    type: object
                   serving:
                     type: object
                   sqs:

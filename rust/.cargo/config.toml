@@ -6,7 +6,11 @@ clippy-ci = [
   "--exclude", "numaflow-models",
   "--no-deps",
   "--all-targets",
-  "--all-features",
+  # `--all-features` would turn on `ros2`, which pulls in `r2r` and needs a
+  # sourced ROS 2 environment that CI runners don't have. Lint every feature
+  # CI tests with instead (same list as `make all-tests`, plus the utils and
+  # global-state features), so only the ROS 2-specific code is skipped.
+  "--features", "kafka-tests,kafka-tests-utils,nats-tests,pulsar-tests,pulsar-tests-utils,sqs-tests,global-state-tests,redis-tests",
   "--",
   "-D", "warnings"
 ]
