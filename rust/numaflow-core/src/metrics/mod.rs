@@ -14,7 +14,7 @@ use prometheus_client::metrics::histogram::Histogram;
 use prometheus_client::registry::Registry;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -212,11 +212,13 @@ pub(crate) enum PipelineComponents<C: crate::typ::NumaflowTypeConfig> {
     Reduce(UserDefinedReduce),
 }
 
-/// WatermarkFetcherState holds watermark handle and partition count for fetching watermarks
+/// WatermarkFetcherState holds watermark handle and the partitions to report watermarks for.
 #[derive(Clone)]
 pub(crate) struct WatermarkFetcherState {
     pub(crate) watermark_handle: WatermarkHandle,
-    pub(crate) partitions: Vec<u16>,
+    /// Partitions this pod reads, per ingress edge (from vertex). Buffers are edge-owned, so
+    /// each edge has its own partitions. Empty for a source, which reports partition 0.
+    pub(crate) partitions: HashMap<&'static str, Vec<u16>>,
 }
 
 /// Process-bound state for the metrics server.
@@ -1741,12 +1743,26 @@ pub async fn watermark_handler(
         WatermarkHandle::ISB(isb_handle) => {
             let handle_clone = isb_handle.clone();
 
-            // For reduce vertices, only return partition 0 since they read from single partition
-            // For other vertex types, fetch watermarks for all partitions
-            // watermark_fetcher_state.partition_count will already be set to 1 for reduce vertex
-            for partition_idx in watermark_fetcher_state.partitions.iter() {
+            // With `from`, report only that edge's partitions. Without it, report every
+            // partition this pod reads, each as the min across the edges that have it.
+            let partition_idxs: Vec<u16> = match params.from.as_deref() {
+                Some(from) => watermark_fetcher_state
+                    .partitions
+                    .get(from)
+                    .cloned()
+                    .unwrap_or_default(),
+                None => watermark_fetcher_state
+                    .partitions
+                    .values()
+                    .flatten()
+                    .copied()
+                    .collect::<BTreeSet<u16>>()
+                    .into_iter()
+                    .collect(),
+            };
+            for partition_idx in partition_idxs {
                 let watermark = handle_clone
-                    .fetch_head_watermark(params.from.as_deref(), *partition_idx)
+                    .fetch_head_watermark(params.from.as_deref(), partition_idx)
                     .await;
                 partitions.insert(partition_idx.to_string(), watermark.timestamp_millis());
             }
@@ -1855,7 +1871,7 @@ async fn components_status(state: &MetricsState) -> StatusCode {
 pub(crate) enum LagReader<C: crate::typ::NumaflowTypeConfig> {
     Source(Box<Source<C>>),
     #[allow(clippy::upper_case_acronyms)]
-    ISB(Vec<ISBReaderOrchestrator<C>>), // multiple partitions
+    ISB(ISBReaderOrchestrator<C>), // every buffer the pod reads
 }
 
 /// PendingReader is responsible for periodically checking the lag of the reader
@@ -1966,10 +1982,10 @@ async fn expose_pending_metrics<C: crate::typ::NumaflowTypeConfig>(
                     error!("Failed to get pending messages: {:?}", err);
                 }
             },
-            LagReader::ISB(readers) => {
-                for reader in readers {
-                    let reader_name = reader.name();
-                    match fetch_isb_pending(reader).await {
+            LagReader::ISB(reader) => {
+                for (reader_name, pending) in reader.pending().await {
+                    // default to -1(unavailable)
+                    match pending.map(|p| p.map_or(-1, |p| p as i64)) {
                         Ok(pending) => {
                             if last_logged.elapsed().as_secs() >= 60 {
                                 info!(
@@ -2006,13 +2022,6 @@ async fn fetch_source_pending<C: crate::typ::NumaflowTypeConfig>(
     lag_reader: &Source<C>,
 ) -> crate::error::Result<i64> {
     let response: i64 = lag_reader.pending().await?.map_or(-1, |p| p as i64); // default to -1(unavailable)
-    Ok(response)
-}
-
-async fn fetch_isb_pending<C: crate::typ::NumaflowTypeConfig>(
-    reader: &mut ISBReaderOrchestrator<C>,
-) -> crate::error::Result<i64> {
-    let response: i64 = reader.pending().await?.map_or(-1, |p| p as i64); // default to -1(unavailable)
     Ok(response)
 }
 
