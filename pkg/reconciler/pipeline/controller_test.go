@@ -1483,3 +1483,37 @@ func Test_resumeBeforePausingPhaseRecorded(t *testing.T) {
 	source := vertices[pl.Name+"-"+pl.Spec.Vertices[0].Name]
 	assert.Equal(t, dfv1.VertexPhaseRunning, source.Spec.Lifecycle.GetDesiredPhase())
 }
+
+func Test_mergeLimitsRateLimit(t *testing.T) {
+	t.Run("vertex rate limit without pipeline rate limit", func(t *testing.T) {
+		vLimits := &dfv1.VertexLimits{RateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](100)}}
+		result := mergeLimits(dfv1.PipelineLimits{}, vLimits)
+		assert.NotNil(t, result.RateLimit)
+		assert.Equal(t, uint64(100), *result.RateLimit.Max)
+		assert.Nil(t, result.RateLimit.Min)
+		assert.Nil(t, result.RateLimit.RampUpDuration)
+		assert.Nil(t, result.RateLimit.RateLimiterStore)
+	})
+
+	t.Run("vertex rate limit is filled from the pipeline rate limit", func(t *testing.T) {
+		vLimits := &dfv1.VertexLimits{RateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](100)}}
+		plLimits := dfv1.PipelineLimits{RateLimit: &dfv1.RateLimit{
+			Max:            ptr.To[uint64](500),
+			Min:            ptr.To[uint64](10),
+			RampUpDuration: &metav1.Duration{Duration: time.Second},
+		}}
+		result := mergeLimits(plLimits, vLimits)
+		assert.Equal(t, uint64(100), *result.RateLimit.Max)
+		assert.Equal(t, uint64(10), *result.RateLimit.Min)
+		assert.Equal(t, time.Second, result.RateLimit.RampUpDuration.Duration)
+		// the vertex spec is not changed
+		assert.Nil(t, vLimits.RateLimit.Min)
+		assert.Nil(t, vLimits.RateLimit.RampUpDuration)
+	})
+
+	t.Run("pipeline rate limit only", func(t *testing.T) {
+		plLimits := dfv1.PipelineLimits{RateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](500)}}
+		result := mergeLimits(plLimits, nil)
+		assert.Equal(t, uint64(500), *result.RateLimit.Max)
+	})
+}
