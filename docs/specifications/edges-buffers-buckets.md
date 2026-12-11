@@ -58,12 +58,12 @@ An edge carries its data in its own set of [buffers](#buffers), and its watermar
 
 ### Ownership
 
-Buffers are owned by the edge. Each edge `from` → `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
+Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
 
 - A Source vertex has no from buffers and one set of to buffers for each outgoing edge.
 - A Sink vertex has no to buffers.
 - A vertex with several outgoing edges writes to one set of buffers per outgoing edge.
-- A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` → `z` buffer does not block `y` → `z`.
+- A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` -> `z` buffer does not block `y` -> `z`.
 
 ### Partitions
 
@@ -83,7 +83,7 @@ Every incoming edge of a Reduce uses the same partition count and the same hash.
 **Reading.**
 
 - A Map or Sink pod without ordered processing reads every partition of every incoming edge.
-- A Reduce pod, or a Map or Sink pod with ordered processing, reads only the partition matching its replica index, on every incoming edge. For a Reduce join `x, y` → `z`, pod `i` reads partition `i` of both `x` → `z` and `y` → `z`, which keeps both sides of a key on one pod.
+- A Reduce pod, or a Map or Sink pod with ordered processing, reads only the partition matching its replica index, on every incoming edge. For a Reduce join `x, y` -> `z`, pod `i` reads partition `i` of both `x` -> `z` and `y` -> `z`, which keeps both sides of a key on one pod.
 
 **Watermarks.** A vertex tracks the watermark of each (incoming edge, partition) pair. The vertex watermark is the minimum across all of them.
 
@@ -97,9 +97,9 @@ For the `even-odd-sum` pipeline above, deployed in the `default` namespace:
 
 | Edge | Partitions | Buffers |
 |---|---|---|
-| `in` → `atoi` | 1 | `default-even-odd-sum-in-atoi-0` |
-| `atoi` → `compute-sum` | 2 | `default-even-odd-sum-atoi-compute-sum-0`, `default-even-odd-sum-atoi-compute-sum-1` |
-| `compute-sum` → `out` | 1 | `default-even-odd-sum-compute-sum-out-0` |
+| `in` -> `atoi` | 1 | `default-even-odd-sum-in-atoi-0` |
+| `atoi` -> `compute-sum` | 2 | `default-even-odd-sum-atoi-compute-sum-0`, `default-even-odd-sum-atoi-compute-sum-1` |
+| `compute-sum` -> `out` | 1 | `default-even-odd-sum-compute-sum-out-0` |
 
 The buffer name is used as is for the JetStream stream name and the durable consumer name. NATS limits both to 255 characters, so a pipeline whose generated buffer names are longer than that is rejected at validation time. If that happens, shorten the namespace, pipeline or vertex names.
 

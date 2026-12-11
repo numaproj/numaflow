@@ -12,7 +12,7 @@ processing cycle.
 - `readTimeout` - Read timeout from the source or Inter-Step Buffer, defaults to `100ms`. It works in conjunction with `readBatchSize`.
 - `bufferMaxLength` - How many unprocessed messages can be existing in the Inter-Step Buffer, defaults to `30000`.
 - `bufferUsageLimit` - The percentage of the buffer usage limit, a valid number should be less than 100. Default value is `80`, which means `80%`.
-- `concurrency` - Maximum number of messages that can be actively in-flight (read but not yet acknowledged) at any given time, **per buffer read by the pod** — not per vertex. Defaults to the value of `readBatchSize`. See [Concurrency and read-ahead](#concurrency-and-read-ahead) and [Multiple partitions and joins](#multiple-partitions-and-joins) below.
+- `concurrency` - Maximum number of messages that can be actively in-flight (read but not yet acknowledged) at any given time, **per buffer read by the pod** - not per vertex. Defaults to the value of `readBatchSize`. See [Concurrency and read-ahead](#concurrency-and-read-ahead) and [Multiple partitions and joins](#multiple-partitions-and-joins) below.
 
 These parameters can be customized under `spec.limits` as below, once defined, they apply to all the vertices and Inter-Step Buffers of the pipeline.
 
@@ -132,7 +132,7 @@ as a whole-vertex figure.
 
 This is deliberate. Per-buffer budgets keep the sources of a join independent: a slow source
 cannot consume the shared permits and stall the other side. It is also what makes ordered
-processing work — ordering is only guaranteed **within a partition**, so the controller forces
+processing work - ordering is only guaranteed **within a partition**, so the controller forces
 `concurrency: 1` on ordered Map/Sink vertices to mean "one in-flight message per partition".
 
 To bound a vertex's aggregate throughput instead, use

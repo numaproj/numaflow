@@ -1039,22 +1039,22 @@ mod tests {
                 .await
                 .unwrap();
 
-        // edge1 p0 @12 → min(150, 170) = 150, other slots are still -1
+        // edge1 p0 @12 -> min(150, 170) = 150, other slots are still -1
         assert_eq!(
             fetcher.fetch_watermark("edge1", 12, 0).timestamp_millis(),
             -1
         );
-        // edge2 p0 @12 → min(190, 210) = 190
+        // edge2 p0 @12 -> min(190, 210) = 190
         assert_eq!(
             fetcher.fetch_watermark("edge2", 12, 0).timestamp_millis(),
             -1
         );
-        // edge1 p1 @32 → min(160, 180) = 160
+        // edge1 p1 @32 -> min(160, 180) = 160
         assert_eq!(
             fetcher.fetch_watermark("edge1", 32, 1).timestamp_millis(),
             -1
         );
-        // edge2 p1 @32 → min(200, 220) = 200, all slots set: min(150, 190, 160, 200)
+        // edge2 p1 @32 -> min(200, 220) = 200, all slots set: min(150, 190, 160, 200)
         assert_eq!(
             fetcher.fetch_watermark("edge2", 32, 1).timestamp_millis(),
             150
@@ -1125,13 +1125,13 @@ mod tests {
         assert_eq!(slot(&fetcher, "in-one"), Some(103));
         assert_eq!(slot(&fetcher, "in-two"), Some(-1));
 
-        // in-two @125 → 104 from in-two's own timeline, in-one's slot is untouched.
+        // in-two @125 -> 104 from in-two's own timeline, in-one's slot is untouched.
         let wm = fetcher.fetch_watermark("in-two", 125, 0);
         assert_eq!(wm.timestamp_millis(), 103);
         assert_eq!(slot(&fetcher, "in-one"), Some(103));
         assert_eq!(slot(&fetcher, "in-two"), Some(104));
 
-        // in-one @750 → 105, the result is held back by in-two.
+        // in-one @750 -> 105, the result is held back by in-two.
         let wm = fetcher.fetch_watermark("in-one", 750, 0);
         assert_eq!(wm.timestamp_millis(), 104);
     }

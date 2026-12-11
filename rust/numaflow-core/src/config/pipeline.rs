@@ -599,7 +599,7 @@ impl PipelineConfig {
                     // the number of (ingress edge, partition) pairs this pod reads: 1 for a
                     // single-edge ordered/reduce replica, one per ingress edge for a join,
                     // and edges times partitions for an unordered map/sink pod. This is
-                    // deliberate — per-buffer budgets keep the sources of a join
+                    // deliberate - per-buffer budgets keep the sources of a join
                     // independent, and ordered processing relies on it (the controller
                     // forces `concurrency: 1` to mean one in-flight message *per
                     // partition*, since ordering is only guaranteed within a partition).
@@ -1610,7 +1610,7 @@ mod tests {
                 "",
                 false,
                 // One partition per reader stream on this edge (toVertexPartitionCount=1 in the
-                // fixture below), not one per the from-vertex's own partition count (3) — the
+                // fixture below), not one per the from-vertex's own partition count (3) - the
                 // sink only ever reads a single stream from "in" here.
                 vec![0],
             ),

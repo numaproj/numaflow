@@ -372,7 +372,7 @@ pub(crate) async fn start_unaligned_reduce_forwarder(
 /// exactly one pod. The writers hash by key into the same partition count on every
 /// ingress edge, so key `k` lands on index `i` of *every* edge. With edge-owned
 /// buffers each edge has its own physical buffer, so pod `i` of a join `x,y -> z`
-/// must read both `x->z` partition `i` and `y->z` partition `i` — that is what keeps
+/// must read both `x->z` partition `i` and `y->z` partition `i` - that is what keeps
 /// both sides of a key together on one pod. Reading only the first edge would
 /// silently drop the other source's data.
 fn reduce_reader_configs_and_streams(

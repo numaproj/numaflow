@@ -103,7 +103,7 @@ impl WatermarkConfig {
                             // own partition count (not `from.partitions`, which is the from-vertex's own
                             // partition count) determines how many streams/partitions it reads from each
                             // incoming edge, so the watermark bucket must be sized the same way the reader
-                            // config (and the actual OT keys the upstream writer publishes to) are sized —
+                            // config (and the actual OT keys the upstream writer publishes to) are sized -
                             // otherwise partitions beyond index 0 are never seeded and stay stuck at -1.
                             let partitions = if ordered_processing_enabled {
                                 vec![*get_vertex_replica()]

@@ -118,9 +118,9 @@ case.
   partitions. Ensure your UDF or SDK sets meaningful message keys to leverage per-key ordering.
 - **In-flight cap is forced to 1**: when ordered processing is enabled on a Map or Sink vertex, the controller
   automatically sets `limits.concurrency = 1`. `concurrency` applies per buffer, so this means one in-flight message
-  **per partition** — which is the unit ordering is guaranteed in. A pod joining `E` input edges reads `E` buffers and
+  **per partition** - which is the unit ordering is guaranteed in. A pod joining `E` input edges reads `E` buffers and
   so holds up to `E` messages in flight, one per source. You don't need to set `concurrency` or `readBatchSize`
-  yourself — any explicit `concurrency` you set is overridden for ordered vertices. See
+  yourself - any explicit `concurrency` you set is overridden for ordered vertices. See
   [Multiple partitions and joins](pipeline-tuning.md#multiple-partitions-and-joins).
 - **Throughput trade-off**: ordered processing limits parallelism within a partition. Consider the number of partitions
   carefully to balance ordering guarantees with throughput requirements.

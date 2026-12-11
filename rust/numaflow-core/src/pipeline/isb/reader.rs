@@ -706,7 +706,7 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
         //
         // We do NOT ack or nack the duplicate delivery against the broker. JetStream
         // tracks by stream_seq (not by delivery), and the JetStream reader's
-        // `InflightMessages` holds at most one handle per offset — the most recent
+        // `InflightMessages` holds at most one handle per offset - the most recent
         // fetch overwrites prior ones. The
         // original's eventual ack/nack via the current handle resolves the stream_seq
         // for all deliveries.

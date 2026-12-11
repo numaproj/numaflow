@@ -8701,7 +8701,7 @@ reaches <code>concurrency</code>; once that ceiling is hit, one more
 batch may be pre-fetched and held ready so that completed messages can
 be replaced immediately. Therefore the maximum in-flight count per
 buffer is at most <code>concurrency + readBatchSize</code>. This budget
-is per buffer, not per vertex: buffers are owned by edges, so a pod’s
+is per buffer, not per vertex: buffers are owned by edges, so a pod's
 total in-flight ceiling is <code>concurrency</code> times the number of
 buffers it reads (one per partition per incoming edge). A Map vertex
 with 3 partitions joining 2 incoming edges reads 6 buffers.
@@ -15131,7 +15131,7 @@ reaches <code>concurrency</code>; once that ceiling is hit, one more
 batch may be pre-fetched and held ready so that completed messages can
 be replaced immediately. Therefore the maximum in-flight count per
 buffer is at most <code>concurrency + readBatchSize</code>. This budget
-is per buffer, not per vertex: buffers are owned by edges, so a pod’s
+is per buffer, not per vertex: buffers are owned by edges, so a pod's
 total in-flight ceiling is <code>concurrency</code> times the number of
 buffers it reads (one per partition per incoming edge). For an ordered
 Map/Sink vertex the controller forces <code>concurrency</code> to 1,
@@ -15143,7 +15143,7 @@ limits. By default, read-ahead is disabled on source vertices and
 enabled on Map/Sink/Reduce vertices. To force strictly sequential
 processing, set <code>concurrency</code> to 1 and disable read-ahead via
 the <code>NUMAFLOW_READ_AHEAD</code> environment variable on the
-vertex’s container template.
+vertex's container template.
 </p>
 
 </td>
