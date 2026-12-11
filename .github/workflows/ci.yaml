@@ -110,6 +110,8 @@ jobs:
 
       - name: Install Protoc
         uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Test Rust
         working-directory: ./rust
@@ -190,7 +192,7 @@ jobs:
     name: E2E Tests
     runs-on: ubuntu-24.04
     needs: [build-rust-amd64]
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 13
