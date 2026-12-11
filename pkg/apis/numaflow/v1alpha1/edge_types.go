@@ -30,33 +30,27 @@ type Edge struct {
 	// +kubebuilder:validation:Enum=retryUntilSuccess;discardLatest
 	// +optional
 	OnFull *BufferFullWritingStrategy `json:"onFull,omitempty" protobuf:"bytes,4,opt,name=onFull"`
-	// Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB.
-	// If not set, it defaults to the "partitions" of the "to" vertex, or 1 if that is not set either.
-	// Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing,
-	// must resolve to the same partition count. It is always 1 when the "to" vertex is a non-keyed Reduce.
+	// Number of partitions of this edge, i.e. the number of buffers on the edge. Each buffer is backed by a
+	// separate stream in the ISB. If not set, it defaults to the "partitions" of the "to" vertex, or 1 if that
+	// is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered
+	// processing, must resolve to the same partition count. It is always 1 when the "to" vertex is a non-keyed Reduce.
 	// +kubebuilder:validation:Minimum=1
 	// +optional
 	Partitions *int32 `json:"partitions,omitempty" protobuf:"bytes,5,opt,name=partitions"`
 }
 
-// CombinedEdge is a combination of Edge and some other properties such as vertex type, partitions, limits.
+// CombinedEdge is a combination of Edge and some other properties such as vertex type and limits.
 // It's used to decorate the fromEdges and toEdges of the generated Vertex objects, so that in the vertex pod,
-// it knows the properties of the connected vertices, for example, how many partitioned buffers I should write
-// to, what is the write buffer length, etc.
+// it knows the properties of the connected vertices, for example, what is the write buffer length, etc.
+// The partitions of the edge are resolved by the controller and set in the inline Edge.
 type CombinedEdge struct {
 	Edge `json:",inline" protobuf:"bytes,1,opt,name=edge"`
 	// From vertex type.
 	FromVertexType VertexType `json:"fromVertexType" protobuf:"bytes,2,opt,name=fromVertexType"`
-	// The number of partitions of the from vertex, if not provided, the default value is set to "1".
-	// +optional
-	FromVertexPartitionCount *int32 `json:"fromVertexPartitionCount,omitempty" protobuf:"bytes,3,opt,name=fromVertexPartitionCount"`
 	// +optional
 	FromVertexLimits *VertexLimits `json:"fromVertexLimits,omitempty" protobuf:"bytes,4,opt,name=fromVertexLimits"`
 	// To vertex type.
 	ToVertexType VertexType `json:"toVertexType" protobuf:"bytes,5,opt,name=toVertexType"`
-	// The number of partitions of the to vertex, if not provided, the default value is set to "1".
-	// +optional
-	ToVertexPartitionCount *int32 `json:"toVertexPartitionCount,omitempty" protobuf:"bytes,6,opt,name=toVertexPartitionCount"`
 	// +optional
 	ToVertexLimits *VertexLimits `json:"toVertexLimits,omitempty" protobuf:"bytes,7,opt,name=toVertexLimits"`
 	// Determine whether ordered processing is enabled for `to` vertex. If not provided, the default value is set to "false".
@@ -64,30 +58,14 @@ type CombinedEdge struct {
 	ToVertexOrdered *Ordered `json:"toVertexOrdered,omitempty" protobuf:"bytes,8,opt,name=toVertexOrdered"`
 }
 
-func (ce CombinedEdge) GetFromVertexPartitions() int {
-	if ce.FromVertexPartitionCount == nil || *ce.FromVertexPartitionCount < 1 {
-		return 1
-	}
-	return int(*ce.FromVertexPartitionCount)
-}
-
-// GetPartitionCount returns the number of partitions of the buffer on this edge.
-// The controller resolves the edge's partitions (edge override or the to vertex's partitions)
-// before setting it, and falls back to the to vertex's partition count for older specs.
+// GetPartitionCount returns the number of partitions of this edge, i.e. the number of buffers on the edge.
+// The controller resolves it (the edge's own partitions or the to vertex's partitions)
+// when it builds the vertex spec, so it is always set; it defaults to 1 otherwise.
 func (ce CombinedEdge) GetPartitionCount() int {
-	if ce.Partitions != nil && *ce.Partitions >= 1 {
-		return int(*ce.Partitions)
-	}
-	return ce.GetToVertexPartitionCount()
-}
-
-func (ce CombinedEdge) GetToVertexPartitionCount() int {
-	// The controller is responsible for setting the right value of the toPartitions.
-	// For example, a non-keyed reduce vertex having partitions > 1 should have toPartitions = 1.
-	if ce.ToVertexPartitionCount == nil || *ce.ToVertexPartitionCount < 1 {
+	if ce.Partitions == nil || *ce.Partitions < 1 {
 		return 1
 	}
-	return int(*ce.ToVertexPartitionCount)
+	return int(*ce.Partitions)
 }
 
 type ForwardConditions struct {

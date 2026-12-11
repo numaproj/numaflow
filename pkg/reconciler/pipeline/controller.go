@@ -867,14 +867,12 @@ func copyEdges(pl *dfv1.Pipeline, edges []dfv1.Edge) []dfv1.CombinedEdge {
 		// number of partitions without knowing the defaulting rules.
 		e.Partitions = ptr.To[int32](int32(pl.GetEdgePartitionCount(e)))
 		combinedEdge := dfv1.CombinedEdge{
-			Edge:                     e,
-			FromVertexType:           vFrom.GetVertexType(),
-			FromVertexPartitionCount: ptr.To[int32](int32(pl.NumOfPartitions(e.From))),
-			FromVertexLimits:         &fromVertexLimits,
-			ToVertexLimits:           &toVertexLimits,
-			ToVertexType:             vTo.GetVertexType(),
-			ToVertexPartitionCount:   ptr.To[int32](int32(pl.NumOfPartitions(e.To))),
-			ToVertexOrdered:          getOrderedConfig(pl, vTo),
+			Edge:             e,
+			FromVertexType:   vFrom.GetVertexType(),
+			FromVertexLimits: &fromVertexLimits,
+			ToVertexLimits:   &toVertexLimits,
+			ToVertexType:     vTo.GetVertexType(),
+			ToVertexOrdered:  getOrderedConfig(pl, vTo),
 		}
 		result = append(result, combinedEdge)
 	}

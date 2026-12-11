@@ -54,9 +54,9 @@ An edge carries its data in its own set of [buffers](#buffers), and its watermar
 
 ## Buffer
 
-`Buffer` is `InterStepBuffer` behind the [edges](#edges), the FIFO queue that carries messages across one edge. 
+`Buffer` is `InterStepBuffer` behind the [edges](#edges), a FIFO queue that carries messages across one edge. Each buffer is backed by a stream in the ISB.
 
-Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
+Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffers, one per [partition](#partition): an edge with a single partition has one buffer, and a multi-partitioned edge has one buffer per partition. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
 
 - A Source vertex has no from buffers and one set of to buffers for each outgoing edge.
 - A Sink vertex has no to buffers.
@@ -64,11 +64,11 @@ Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffe
 - A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` -> `z` buffer does not block `y` -> `z`.
 
 ### JetStream
-With the JetStream ISB Service, each [partition](#partitions) in a buffer is JetStream's Stream.
+With the JetStream ISB Service, each buffer is a JetStream stream.
 
 ## Partition
 
-A [buffer](#buffer) on an edge can have more than one partition. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
+An edge can have more than one partition. An edge with `N` partitions has `N` [buffers](#buffer), indexed `0` to `N-1`. The partition index of a buffer is its index on the edge.
 
 `N` is the `partitions` of the edge if set. Otherwise it is the `partitions` of the `to` vertex, which defaults to 1. It is always 1 when the `to` vertex is a non-keyed Reduce.
 

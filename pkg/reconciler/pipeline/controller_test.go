@@ -800,29 +800,27 @@ func Test_copyEdges(t *testing.T) {
 		assert.Equal(t, "p2", result[0].To)
 		assert.NotNil(t, result[0].ToVertexLimits)
 		assert.Equal(t, int64(dfv1.DefaultBufferLength), int64(*result[0].ToVertexLimits.BufferMaxLength))
-		assert.Equal(t, int32(2), *result[0].ToVertexPartitionCount)
-		assert.Equal(t, int32(1), *result[0].FromVertexPartitionCount)
+		assert.Equal(t, int32(2), *result[0].Partitions)
 
 		edges = []dfv1.Edge{{From: "p2", To: "p3"}}
 		result = copyEdges(pl, edges)
 		assert.Equal(t, 1, len(result))
 		assert.Equal(t, "p2", result[0].From)
 		assert.Equal(t, "p3", result[0].To)
-		assert.Equal(t, int32(1), *result[0].ToVertexPartitionCount)
-		assert.Equal(t, int32(2), *result[0].FromVertexPartitionCount)
+		assert.Equal(t, int32(1), *result[0].Partitions)
 	})
 
 	t.Run("test edge partitions are resolved", func(t *testing.T) {
 		pl := testPipeline.DeepCopy()
-		pl.Spec.Vertices[1].Partitions = ptr.To[int32](3)
+		pl.Spec.Vertices[1].Partitions = ptr.To[int32](4)
+		pl.Spec.Vertices[2].Partitions = ptr.To[int32](3)
 		pl.Spec.Edges[0].Partitions = ptr.To[int32](2)
 		result := copyEdges(pl, pl.Spec.Edges)
 		// set on the edge
 		assert.Equal(t, int32(2), *result[0].Partitions)
 		assert.Equal(t, 2, result[0].GetPartitionCount())
 		// not set on the edge, defaults to the to vertex partitions
-		assert.Equal(t, int32(1), *result[1].Partitions)
-		assert.Equal(t, int32(3), *result[1].FromVertexPartitionCount)
+		assert.Equal(t, int32(3), *result[1].Partitions)
 	})
 }
 

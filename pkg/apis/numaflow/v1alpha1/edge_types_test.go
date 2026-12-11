@@ -92,64 +92,10 @@ func Test_GenerateEdgeBucketName(t *testing.T) {
 	}
 }
 
-func Test_CombinedEdgeGetFromVertexPartitions(t *testing.T) {
-	tests := []struct {
-		name     string
-		combined CombinedEdge
-		expected int
-	}{
-		{
-			name:     "default partition count",
-			combined: CombinedEdge{},
-			expected: 1,
-		},
-		{
-			name:     "valid partition count",
-			combined: CombinedEdge{FromVertexPartitionCount: ptr.To[int32](4)},
-			expected: 4,
-		},
-		{
-			name:     "invalid partition count",
-			combined: CombinedEdge{FromVertexPartitionCount: ptr.To[int32](-1)},
-			expected: 1,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.expected, test.combined.GetFromVertexPartitions())
-		})
-	}
-}
-
-func Test_CombinedEdgeGetToVertexPartitionCount(t *testing.T) {
-	tests := []struct {
-		name     string
-		combined CombinedEdge
-		expected int
-	}{
-		{
-			name:     "default partition count",
-			combined: CombinedEdge{},
-			expected: 1,
-		},
-		{
-			name:     "valid partition count",
-			combined: CombinedEdge{ToVertexPartitionCount: ptr.To[int32](4)},
-			expected: 4,
-		},
-		{
-			name:     "invalid partition count",
-			combined: CombinedEdge{ToVertexPartitionCount: ptr.To[int32](-1)},
-			expected: 1,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.expected, test.combined.GetToVertexPartitionCount())
-		})
-	}
+func Test_CombinedEdgeGetPartitionCount(t *testing.T) {
+	assert.Equal(t, 1, CombinedEdge{}.GetPartitionCount())
+	assert.Equal(t, 4, CombinedEdge{Edge: Edge{Partitions: ptr.To[int32](4)}}.GetPartitionCount())
+	assert.Equal(t, 1, CombinedEdge{Edge: Edge{Partitions: ptr.To[int32](-1)}}.GetPartitionCount())
 }
 
 func Test_EdgeGetEdgeName(t *testing.T) {

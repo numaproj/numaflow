@@ -141,7 +141,7 @@ func (p Pipeline) NumOfPartitions(vertex string) int {
 	return 1
 }
 
-// GetEdgePartitionCount returns the number of partitions of the buffer on an edge. It is the
+// GetEdgePartitionCount returns the number of partitions of an edge, i.e. the number of buffers on the edge. It is the
 // partitions set on the edge, or the "partitions" of the to vertex if not set. A non-keyed Reduce
 // always has 1. It returns 0 if the to vertex does not exist.
 func (p Pipeline) GetEdgePartitionCount(e Edge) int {

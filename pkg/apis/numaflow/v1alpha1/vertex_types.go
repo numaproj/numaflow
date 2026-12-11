@@ -612,7 +612,7 @@ type AbstractVertex struct {
 	// List of customized sidecar containers belonging to the pod.
 	// +optional
 	Sidecars []corev1.Container `json:"sidecars,omitempty" protobuf:"bytes,12,rep,name=sidecars"`
-	// Number of partitions of the buffers on the incoming edges of the vertex. It is the default for
+	// Number of partitions (buffers) of each incoming edge of the vertex. It is the default for
 	// each incoming edge, and an edge can override it with its own "partitions". For a Reduce vertex,
 	// or a Map or Sink vertex with ordered processing, it is also the number of replicas.
 	// It applies to udf and sink vertices only.

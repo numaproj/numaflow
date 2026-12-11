@@ -250,7 +250,7 @@ message AbstractVertex {
   // +optional
   repeated .k8s.io.api.core.v1.Container sidecars = 12;
 
-  // Number of partitions of the buffers on the incoming edges of the vertex. It is the default for
+  // Number of partitions (buffers) of each incoming edge of the vertex. It is the default for
   // each incoming edge, and an edge can override it with its own "partitions". For a Reduce vertex,
   // or a Map or Sink vertex with ordered processing, it is also the number of replicas.
   // It applies to udf and sink vertices only.
@@ -339,29 +339,21 @@ message BufferServiceConfig {
   optional JetStreamConfig jetstream = 2;
 }
 
-// CombinedEdge is a combination of Edge and some other properties such as vertex type, partitions, limits.
+// CombinedEdge is a combination of Edge and some other properties such as vertex type and limits.
 // It's used to decorate the fromEdges and toEdges of the generated Vertex objects, so that in the vertex pod,
-// it knows the properties of the connected vertices, for example, how many partitioned buffers I should write
-// to, what is the write buffer length, etc.
+// it knows the properties of the connected vertices, for example, what is the write buffer length, etc.
+// The partitions of the edge are resolved by the controller and set in the inline Edge.
 message CombinedEdge {
   optional Edge edge = 1;
 
   // From vertex type.
   optional string fromVertexType = 2;
 
-  // The number of partitions of the from vertex, if not provided, the default value is set to "1".
-  // +optional
-  optional int32 fromVertexPartitionCount = 3;
-
   // +optional
   optional VertexLimits fromVertexLimits = 4;
 
   // To vertex type.
   optional string toVertexType = 5;
-
-  // The number of partitions of the to vertex, if not provided, the default value is set to "1".
-  // +optional
-  optional int32 toVertexPartitionCount = 6;
 
   // +optional
   optional VertexLimits toVertexLimits = 7;
@@ -512,10 +504,10 @@ message Edge {
   // +optional
   optional string onFull = 4;
 
-  // Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB.
-  // If not set, it defaults to the "partitions" of the "to" vertex, or 1 if that is not set either.
-  // Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing,
-  // must resolve to the same partition count. It is always 1 when the "to" vertex is a non-keyed Reduce.
+  // Number of partitions of this edge, i.e. the number of buffers on the edge. Each buffer is backed by a
+  // separate stream in the ISB. If not set, it defaults to the "partitions" of the "to" vertex, or 1 if that
+  // is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered
+  // processing, must resolve to the same partition count. It is always 1 when the "to" vertex is a non-keyed Reduce.
   // +kubebuilder:validation:Minimum=1
   // +optional
   optional int32 partitions = 5;

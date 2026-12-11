@@ -682,7 +682,7 @@ func schema_pkg_apis_numaflow_v1alpha1_AbstractVertex(ref common.ReferenceCallba
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the buffers on the incoming edges of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
+							Description: "Number of partitions (buffers) of each incoming edge of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -880,7 +880,7 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CombinedEdge is a combination of Edge and some other properties such as vertex type, partitions, limits. It's used to decorate the fromEdges and toEdges of the generated Vertex objects, so that in the vertex pod, it knows the properties of the connected vertices, for example, how many partitioned buffers I should write to, what is the write buffer length, etc.",
+				Description: "CombinedEdge is a combination of Edge and some other properties such as vertex type and limits. It's used to decorate the fromEdges and toEdges of the generated Vertex objects, so that in the vertex pod, it knows the properties of the connected vertices, for example, what is the write buffer length, etc. The partitions of the edge are resolved by the controller and set in the inline Edge.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"from": {
@@ -912,7 +912,7 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+							Description: "Number of partitions of this edge, i.e. the number of buffers on the edge. Each buffer is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -923,13 +923,6 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
-						},
-					},
-					"fromVertexPartitionCount": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The number of partitions of the from vertex, if not provided, the default value is set to \"1\".",
-							Type:        []string{"integer"},
-							Format:      "int32",
 						},
 					},
 					"fromVertexLimits": {
@@ -943,13 +936,6 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
-						},
-					},
-					"toVertexPartitionCount": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The number of partitions of the to vertex, if not provided, the default value is set to \"1\".",
-							Type:        []string{"integer"},
-							Format:      "int32",
 						},
 					},
 					"toVertexLimits": {
@@ -1495,7 +1481,7 @@ func schema_pkg_apis_numaflow_v1alpha1_Edge(ref common.ReferenceCallback) common
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the buffer on this edge. Each partition is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+							Description: "Number of partitions of this edge, i.e. the number of buffers on the edge. Each buffer is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -7033,7 +7019,7 @@ func schema_pkg_apis_numaflow_v1alpha1_VertexSpec(ref common.ReferenceCallback) 
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the buffers on the incoming edges of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
+							Description: "Number of partitions (buffers) of each incoming edge of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},

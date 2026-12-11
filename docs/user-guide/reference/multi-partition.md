@@ -2,11 +2,11 @@
 
 To achieve higher throughput(> 10K but < 30K tps), users can create [pipelines](../../core-concepts/pipeline.md) with multi-partitioned edges. Multi-partitioned edges are only supported for [pipelines](../../core-concepts/pipeline.md) with JetStream as [Inter-Step Buffer](../../core-concepts/inter-step-buffer.md). Please ensure that the JetStream is provisioned with more nodes to support higher throughput.
 
-Each [edge](../../specifications/edges-buffers-buckets.md#edges) is backed by a [buffer](../../specifications/edges-buffers-buckets.md#buffer), and a buffer has one or more [partitions](../../specifications/edges-buffers-buckets.md#partition). Each partition is backed by a separate stream in the [Inter-Step Buffer](../../core-concepts/inter-step-buffer.md), for example a JetStream stream.
+Each [edge](../../specifications/edges-buffers-buckets.md#edges) is backed by one or more [buffers](../../specifications/edges-buffers-buckets.md#buffer), one per [partition](../../specifications/edges-buffers-buckets.md#partition). An edge with a single partition has one buffer, and a multi-partitioned edge has one buffer per partition. Each buffer is backed by a separate stream in the [Inter-Step Buffer](../../core-concepts/inter-step-buffer.md), for example a JetStream stream.
 
 ## Vertex partitions
 
-The `partitions` of a vertex sets the partition count of every incoming edge of the vertex. The following example configures the `cat` vertex to have 3 partitions, so the buffer of each of its incoming edges has 3 partitions.
+The `partitions` of a vertex sets the partition count of every incoming edge of the vertex. The following example configures the `cat` vertex to have 3 partitions, so each of its incoming edges has 3 buffers.
 
 ```yaml
 apiVersion: numaflow.numaproj.io/v1alpha1
@@ -57,7 +57,7 @@ The partitions of an edge are always 1 when the `to` vertex is a non-keyed Reduc
 
 ## Effect on limits
 
-The `readBatchSize` and `concurrency` limits apply per partition, so a vertex's in-flight
+The `readBatchSize` and `concurrency` limits apply per buffer, i.e. per partition of an edge, so a vertex's in-flight
 message ceiling scales with the partitions of its incoming [edges](../../specifications/edges-buffers-buckets.md#edges). Review
 [Multiple partitions and joins](pipeline-tuning.md#multiple-partitions-and-joins) when
 increasing partitions on a vertex with a non-default `concurrency`.

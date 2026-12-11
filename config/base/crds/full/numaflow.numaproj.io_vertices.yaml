@@ -1044,9 +1044,6 @@ spec:
                         readTimeout:
                           type: string
                       type: object
-                    fromVertexPartitionCount:
-                      format: int32
-                      type: integer
                     fromVertexType:
                       type: string
                     onFull:
@@ -1313,9 +1310,6 @@ spec:
                           default: false
                           type: boolean
                       type: object
-                    toVertexPartitionCount:
-                      format: int32
-                      type: integer
                     toVertexType:
                       type: string
                   required:
@@ -7465,9 +7459,6 @@ spec:
                         readTimeout:
                           type: string
                       type: object
-                    fromVertexPartitionCount:
-                      format: int32
-                      type: integer
                     fromVertexType:
                       type: string
                     onFull:
@@ -7734,9 +7725,6 @@ spec:
                           default: false
                           type: boolean
                       type: object
-                    toVertexPartitionCount:
-                      format: int32
-                      type: integer
                     toVertexType:
                       type: string
                   required:

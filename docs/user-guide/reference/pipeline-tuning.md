@@ -115,7 +115,7 @@ reads gets its own independent budget, so a pod's total in-flight ceiling is:
 concurrency x (number of buffers the pod reads)
 ```
 
-Buffers are owned by edges, so a vertex reads the partitions of each incoming edge separately.
+Buffers are owned by edges, and an edge has one buffer per partition, so a vertex reads each buffer of each incoming edge separately.
 An edge has the `partitions` of its `to` vertex unless it sets its own
 [`partitions`](multi-partition.md#edge-partitions). How many buffers a single pod reads depends on the vertex:
 
