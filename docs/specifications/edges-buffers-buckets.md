@@ -52,11 +52,9 @@ Each `edge` could have a name for internal usage, the naming convention is `{nam
 
 An edge carries its data in its own set of [buffers](#buffers), and its watermarks in its own [bucket](#buckets).
 
-## Buffers
+## Buffer
 
-`Buffer` is `InterStepBuffer`, the queue that carries messages across one edge. With the JetStream ISB Service, each buffer is a JetStream stream with the same name as the buffer.
-
-### Ownership
+`Buffer` is `InterStepBuffer` behind the [edges](#edges), the FIFO queue that carries messages across one edge. 
 
 Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
 
@@ -65,9 +63,12 @@ Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffe
 - A vertex with several outgoing edges writes to one set of buffers per outgoing edge.
 - A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` -> `z` buffer does not block `y` -> `z`.
 
-### Partitions
+### JetStream
+With the JetStream ISB Service, each [partition](#partitions) in a buffer is JetStream's Stream.
 
-A partition is one buffer on an edge. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
+## Partition
+
+A [buffer](#buffer) on an edge can have more than one partition. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
 
 `N` is the `partitions` count of the `to` vertex. It defaults to 1, and it is always 1 when the `to` vertex is a non-keyed Reduce.
 
