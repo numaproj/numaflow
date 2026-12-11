@@ -3237,6 +3237,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-partitioned Edges
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -3253,6 +3271,36 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#effect-on-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effect on limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -5241,6 +5289,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#effect-on-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effect on limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -5261,7 +5328,11 @@
 
 <h1 id="multi-partitioned-edges">Multi-partitioned Edges<a class="headerlink" href="#multi-partitioned-edges" title="Permanent link">&para;</a></h1>
 <p>To achieve higher throughput(&gt; 10K but &lt; 30K tps), users can create <a href="../../../core-concepts/pipeline/">pipelines</a> with multi-partitioned edges. Multi-partitioned edges are only supported for <a href="../../../core-concepts/pipeline/">pipelines</a> with JetStream as <a href="../../../core-concepts/inter-step-buffer/">Inter-Step Buffer</a>. Please ensure that the JetStream is provisioned with more nodes to support higher throughput.</p>
-<p>Since partitions are owned by the vertex reading the data, to create a multi-partitioned edge we need to configure the vertex reading the data (to-vertex) to have multiple partitions.</p>
+<blockquote>
+<p>[!WARNING]
+To be updated once deprecated
+The partition count of an edge is determined by the vertex reading the data, so to create a multi-partitioned edge we need to configure the vertex reading the data (to-vertex) to have multiple partitions. The buffers themselves are owned by the edge: each incoming edge of a vertex gets its own set of partitioned buffers, so a vertex joining two upstream vertices with <code>partitions: 3</code> reads 6 buffers in total.</p>
+</blockquote>
 <p>The following code snippet provides an example of how to configure a vertex (in this case, the <code>cat</code> vertex) to have multiple partitions, which enables it (<code>cat</code> vertex) to read at a higher throughput.</p>
 <div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numaflow.numaproj.io/v1alpha1</span>
 <span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Pipeline</span>
@@ -5276,6 +5347,11 @@
 <span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quay.io/numaio/numaflow-go/map-cat:stable</span><span class="w"> </span><span class="c1"># A UDF which simply cats the message</span>
 <span class="w">          </span><span class="nt">imagePullPolicy</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Always</span>
 </code></pre></div>
+<h2 id="effect-on-limits">Effect on limits<a class="headerlink" href="#effect-on-limits" title="Permanent link">&para;</a></h2>
+<p>The <code>readBatchSize</code> and <code>concurrency</code> limits apply per <a href="../../../specifications/edges-buffers-buckets/#buffers">buffer</a>, so a vertex's in-flight
+message ceiling scales with its partition count and its number of incoming <a href="../../../specifications/edges-buffers-buckets/#edges">edges</a>. Review
+<a href="../pipeline-tuning/#multiple-partitions-and-joins">Multiple partitions and joins</a> when
+increasing partitions on a vertex with a non-default <code>concurrency</code>.</p>
 
 
 

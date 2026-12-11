@@ -5680,8 +5680,11 @@ case.</p>
 <li><strong>Key-based routing</strong>: ordering is guaranteed per key. Messages with different keys may still be interleaved across
   partitions. Ensure your UDF or SDK sets meaningful message keys to leverage per-key ordering.</li>
 <li><strong>In-flight cap is forced to 1</strong>: when ordered processing is enabled on a Map or Sink vertex, the controller
-  automatically sets <code>limits.concurrency = 1</code> so each pod processes one message at a time. You don't need to set
-  <code>concurrency</code> or <code>readBatchSize</code> yourself — any explicit <code>concurrency</code> you set is overridden for ordered vertices.</li>
+  automatically sets <code>limits.concurrency = 1</code>. <code>concurrency</code> applies per buffer, so this means one in-flight message
+  <strong>per partition</strong> - which is the unit ordering is guaranteed in. A pod joining <code>E</code> input edges reads <code>E</code> buffers and
+  so holds up to <code>E</code> messages in flight, one per source. You don't need to set <code>concurrency</code> or <code>readBatchSize</code>
+  yourself - any explicit <code>concurrency</code> you set is overridden for ordered vertices. See
+  <a href="../pipeline-tuning/#multiple-partitions-and-joins">Multiple partitions and joins</a>.</li>
 <li><strong>Throughput trade-off</strong>: ordered processing limits parallelism within a partition. Consider the number of partitions
   carefully to balance ordering guarantees with throughput requirements.</li>
 <li><strong>Join vertices (multiple input edges)</strong>: When a vertex receives messages from multiple upstream vertices
@@ -5754,8 +5757,8 @@ also set <code>partitions</code> to the desired number of partitions (which will
 <p>In the example above:</p>
 <ul>
 <li><code>ordered.enabled: true</code> enables order-preserving processing pipeline-wide.</li>
-<li>For each ordered Map/Sink vertex the controller automatically forces <code>limits.concurrency = 1</code> so each pod processes
-  one message at a time, which is essential for strict in-order guarantees.</li>
+<li>For each ordered Map/Sink vertex the controller automatically forces <code>limits.concurrency = 1</code>, giving one in-flight
+  message per partition, which is essential for strict in-order guarantees.</li>
 <li>The <code>cat</code> (Map) and <code>out</code> (Sink) vertices each have <code>partitions: 3</code>, so they will run with exactly 3 replicas.</li>
 <li>Source vertices (<code>in-1</code>, <code>in-2</code>) always preserve input order and require no extra configuration.</li>
 <li>Because <code>in-1</code> and <code>in-2</code> both feed into <code>cat</code> (a join), messages from the two sources are interleaved at <code>cat</code>.
