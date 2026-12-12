@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::{collections::HashMap, time::Duration};
 
 use bytes::Bytes;
@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use numaflow_shared::redacted_url::RedactedUrl;
 use pulsar::consumer::DeadLetterPolicy;
+use pulsar::error::ConsumerError;
 use secrecy::ExposeSecret;
 use tokio_stream::StreamExt;
 use tracing::{info, warn};
@@ -181,6 +182,9 @@ enum Settlement {
 struct PendingMessages {
     messages: BTreeMap<PulsarOffset, PendingMessage>,
     batches: HashMap<EntryKey, BatchEntry>,
+    /// Read from a consumer that has since been replaced. The broker redelivers these to the
+    /// new consumer, so their acks and nacks are dropped.
+    stale: BTreeSet<PulsarOffset>,
 }
 
 impl PendingMessages {
@@ -281,12 +285,66 @@ impl PendingMessages {
             }
         }
     }
+
+    /// Marks every pending message stale, when the consumer that read them is replaced. The
+    /// broker redelivers whole batches to the new consumer, so their progress starts over.
+    fn retire_all(&mut self) {
+        self.stale
+            .extend(std::mem::take(&mut self.messages).into_keys());
+        self.batches.clear();
+    }
+
+    /// Drops a stale offset, reporting whether it was one.
+    fn drop_stale(&mut self, offset: &PulsarOffset) -> bool {
+        self.stale.remove(offset)
+    }
+}
+
+/// Whether an error from the consumer's message stream means the consumer has given up its
+/// subscription. The client resubscribes on its own when the broker closes the consumer; if
+/// that fails, it puts the connection or lookup error on the stream once and then delivers
+/// nothing more, while still looking alive. A per-message error (for example a payload it
+/// cannot decode) leaves the subscription in place.
+fn subscription_abandoned(e: &pulsar::Error) -> bool {
+    matches!(
+        e,
+        pulsar::Error::Connection(_) | pulsar::Error::ServiceDiscovery(_)
+    )
+}
+
+/// How long to wait after a failed consumer rebuild before trying again. Acks are retried
+/// every 100 ms, so without it each retry would look the topic up on the broker again.
+const REBUILD_RETRY_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Spaces out consumer rebuilds while they keep failing.
+#[derive(Default)]
+struct RebuildBackoff {
+    last_failure: Option<Instant>,
+}
+
+impl RebuildBackoff {
+    fn ready(&self, now: Instant) -> bool {
+        self.last_failure
+            .is_none_or(|failed_at| now.duration_since(failed_at) >= REBUILD_RETRY_INTERVAL)
+    }
+
+    fn failed(&mut self, now: Instant) {
+        self.last_failure = Some(now);
+    }
+
+    fn succeeded(&mut self) {
+        self.last_failure = None;
+    }
 }
 
 struct ConsumerReaderActor {
+    // Kept to build a new consumer when the current one stops.
+    pulsar: Pulsar<TokioExecutor>,
+    config: PulsarSourceConfig,
     consumer: Consumer<Vec<u8>, TokioExecutor>,
     handler_rx: mpsc::Receiver<ConsumerActorMessage>,
     pending: PendingMessages,
+    rebuild: RebuildBackoff,
     max_unack: usize,
     cancel_token: CancellationToken,
 }
@@ -320,7 +378,7 @@ impl ConsumerReaderActor {
                 pulsar = pulsar.with_allow_insecure_connection(true);
             }
         }
-        match config.auth {
+        match &config.auth {
             Some(PulsarAuth::JWT(token)) => {
                 let auth_token = Authentication {
                     name: "token".into(),
@@ -343,6 +401,28 @@ impl ConsumerReaderActor {
             .await
             .map_err(|e| format!("Creating Pulsar client connection: {e:?}"))?;
 
+        let consumer = Self::build_consumer(&pulsar, &config).await?;
+
+        tokio::spawn(async move {
+            let mut consumer_actor = ConsumerReaderActor {
+                pulsar,
+                max_unack: config.max_unack,
+                config,
+                consumer,
+                handler_rx,
+                pending: PendingMessages::default(),
+                rebuild: RebuildBackoff::default(),
+                cancel_token,
+            };
+            consumer_actor.run().await;
+        });
+        Ok(())
+    }
+
+    async fn build_consumer(
+        pulsar: &Pulsar<TokioExecutor>,
+        config: &PulsarSourceConfig,
+    ) -> Result<Consumer<Vec<u8>, TokioExecutor>> {
         let mut builder = pulsar
             .consumer()
             .with_topic(&config.topic)
@@ -358,22 +438,37 @@ impl ConsumerReaderActor {
             });
         }
 
-        let consumer = builder
+        Ok(builder
             .build()
             .await
-            .map_err(|e| format!("Creating a Pulsar consumer: {e:?}"))?;
+            .map_err(|e| format!("Creating a Pulsar consumer: {e:?}"))?)
+    }
 
-        tokio::spawn(async move {
-            let mut consumer_actor = ConsumerReaderActor {
-                consumer,
-                handler_rx,
-                pending: PendingMessages::default(),
-                max_unack: config.max_unack,
-                cancel_token,
-            };
-            consumer_actor.run().await;
-        });
-        Ok(())
+    /// Replaces a consumer whose task has stopped. Without this the source would retry its
+    /// acks forever and never read again. The broker redelivers the old consumer's unacked
+    /// messages to the new one, so they are marked stale.
+    async fn replace_consumer(&mut self) -> Result<()> {
+        if !self.rebuild.ready(Instant::now()) {
+            return Err(Error::Other(
+                "Pulsar consumer stopped, waiting to create a new one".to_string(),
+            ));
+        }
+        warn!(
+            pending = self.pending.len(),
+            "Pulsar consumer stopped, creating a new one; its unacked messages will be redelivered"
+        );
+        match Self::build_consumer(&self.pulsar, &self.config).await {
+            Ok(consumer) => {
+                self.consumer = consumer;
+                self.pending.retire_all();
+                self.rebuild.succeeded();
+                Ok(())
+            }
+            Err(e) => {
+                self.rebuild.failed(Instant::now());
+                Err(e)
+            }
+        }
     }
 
     async fn run(&mut self) {
@@ -445,9 +540,21 @@ impl ConsumerReaderActor {
             };
             let msg = match msg {
                 Ok(Some(msg)) => msg,
-                Ok(None) => break,
+                // The consumer's stream ends only when its task has stopped.
+                Ok(None) => {
+                    if let Err(e) = self.replace_consumer().await {
+                        return Some(Err(e));
+                    }
+                    break;
+                }
                 Err(e) => {
                     tracing::error!(?e, "Fetching message from Pulsar");
+                    if subscription_abandoned(&e) {
+                        if let Err(e) = self.replace_consumer().await {
+                            return Some(Err(e));
+                        }
+                        break;
+                    }
                     let remaining_time = timeout_at - Instant::now();
                     if remaining_time.as_millis() >= 100 {
                         time::sleep(Duration::from_millis(50)).await; // FIXME: add error metrics. Also, respect the timeout
@@ -526,7 +633,9 @@ impl ConsumerReaderActor {
         let mut failed = Vec::new();
         for offset in offsets {
             let Ok(planned) = self.pending.plan(&offset, settlement) else {
-                warn!(%offset, "Received {verb} request for unknown offset");
+                if !self.pending.drop_stale(&offset) {
+                    warn!(%offset, "Received {verb} request for unknown offset");
+                }
                 continue;
             };
             if let Some((message, action)) = planned {
@@ -536,9 +645,18 @@ impl ConsumerReaderActor {
                     Settlement::Ack => self.consumer.ack_with_id(topic, message_id).await,
                     Settlement::Nack => self.consumer.nack_with_id(topic, message_id).await,
                 };
-                if let Err(e) = result {
-                    failed.push(format!("{offset}: {e}"));
-                    continue;
+                match result {
+                    Ok(()) => {}
+                    Err(ConsumerError::Closed) => {
+                        self.replace_consumer().await?;
+                        // Stale now along with the rest, so this one is dropped too.
+                        self.pending.drop_stale(&offset);
+                        continue;
+                    }
+                    Err(e) => {
+                        failed.push(format!("{offset}: {e}"));
+                        continue;
+                    }
                 }
             }
             self.pending.settle(&offset, settlement);
@@ -892,6 +1010,80 @@ mod tests {
         assert_eq!(planned(&pending, &past, Settlement::Ack), None);
         pending.settle(&past, Settlement::Ack);
         assert_eq!(planned(&pending, &offsets[0], Settlement::Ack), None);
+    }
+
+    #[test]
+    fn only_resubscribe_failures_abandon_the_subscription() {
+        use pulsar::error::{ConnectionError, ServiceDiscoveryError};
+
+        assert!(subscription_abandoned(&pulsar::Error::Connection(
+            ConnectionError::Disconnected
+        )));
+        assert!(subscription_abandoned(&pulsar::Error::ServiceDiscovery(
+            ServiceDiscoveryError::NotFound
+        )));
+        assert!(!subscription_abandoned(&pulsar::Error::Consumer(
+            ConsumerError::MissingPayload("no payload".to_string())
+        )));
+    }
+
+    #[test]
+    fn rebuilds_wait_after_a_failure_until_the_interval_passes() {
+        let mut backoff = RebuildBackoff::default();
+        let start = Instant::now();
+        assert!(backoff.ready(start));
+
+        backoff.failed(start);
+        assert!(!backoff.ready(start + Duration::from_millis(100)));
+        assert!(backoff.ready(start + REBUILD_RETRY_INTERVAL));
+
+        backoff.failed(start + REBUILD_RETRY_INTERVAL);
+        backoff.succeeded();
+        assert!(backoff.ready(start + REBUILD_RETRY_INTERVAL));
+    }
+
+    #[test]
+    fn retired_messages_are_dropped_once_and_free_the_unack_budget() {
+        let mut pending = PendingMessages::default();
+        let (a, b, c) = (offset(1, -1), offset(2, -1), offset(3, -1));
+        pending.insert(a, message(&a), None);
+        pending.insert(b, message(&b), None);
+
+        pending.retire_all();
+        assert_eq!(pending.len(), 0);
+
+        // A message read by the new consumer is pending alongside the stale ones.
+        pending.insert(c, message(&c), None);
+        assert_eq!(pending.len(), 1);
+
+        assert!(pending.plan(&a, Settlement::Ack).is_err());
+        assert!(pending.drop_stale(&a));
+        assert!(!pending.drop_stale(&a));
+        assert!(pending.drop_stale(&b));
+        assert_eq!(
+            planned(&pending, &c, Settlement::Ack),
+            Some(Settlement::Ack)
+        );
+    }
+
+    #[test]
+    fn retiring_a_batch_lets_the_redelivered_copy_start_over() {
+        let mut pending = PendingMessages::default();
+        let first = insert_batch(&mut pending, 1, 2);
+        pending.settle(&first[0], Settlement::Ack);
+
+        pending.retire_all();
+        assert_eq!(pending.len(), 0);
+
+        // The new consumer reads the whole entry again, including the message acked before.
+        let again = insert_batch(&mut pending, 1, 2);
+        assert_eq!(pending.len(), 2);
+        assert_eq!(planned(&pending, &again[0], Settlement::Ack), None);
+        pending.settle(&again[0], Settlement::Ack);
+        assert_eq!(
+            planned(&pending, &again[1], Settlement::Ack),
+            Some(Settlement::Ack)
+        );
     }
 
     #[test]
