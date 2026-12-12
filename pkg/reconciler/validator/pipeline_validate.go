@@ -185,6 +185,10 @@ func ValidatePipeline(pl *dfv1.Pipeline) error {
 		return err
 	}
 
+	if err := validateEdgePartitions(*pl); err != nil {
+		return err
+	}
+
 	if err := validateBufferNameLength(*pl); err != nil {
 		return err
 	}
@@ -212,7 +216,7 @@ func validateUniqueBufferNames(pl dfv1.Pipeline) error {
 		return nil
 	}
 	for _, e := range pl.ListAllEdges() {
-		for _, b := range dfv1.GenerateBufferNames(pl.Namespace, pl.Name, e.From, e.To, pl.NumOfPartitions(e.To)) {
+		for _, b := range dfv1.GenerateBufferNames(pl.Namespace, pl.Name, e.From, e.To, pl.GetEdgePartitionCount(e)) {
 			if err := claim(bufferOwners, "buffer", b, e); err != nil {
 				return err
 			}
@@ -235,8 +239,8 @@ func validateBufferNameLength(pl dfv1.Pipeline) error {
 	for _, e := range pl.ListAllEdges() {
 		// Partition index only grows the name by a digit or two; the highest index
 		// is the longest, so checking it covers every partition of the edge.
-		// NumOfPartitions returns 0 for an unknown vertex, so floor the index at 0.
-		lastPartition := pl.NumOfPartitions(e.To) - 1
+		// GetEdgePartitionCount returns 0 for an unknown vertex, so floor the index at 0.
+		lastPartition := pl.GetEdgePartitionCount(e) - 1
 		if lastPartition < 0 {
 			lastPartition = 0
 		}
@@ -1008,6 +1012,51 @@ func validateSQSSink(sqs dfv1.SqsSink) error {
 	}
 
 	return nil
+}
+
+// validateEdgePartitions validates the partitions set on the edges.
+//
+// A Map or Sink vertex without ordered processing reads every partition of every incoming edge,
+// so its incoming edges can have different partition counts. A Reduce vertex, or a Map or Sink
+// vertex with ordered processing, hashes keys to a partition index and runs one replica per
+// partition index, reading that partition on every incoming edge. So all of its incoming edges
+// must have the same partition count, which must match the vertex's partitions if set.
+func validateEdgePartitions(pl dfv1.Pipeline) error {
+	for _, e := range pl.ListAllEdges() {
+		if e.Partitions == nil {
+			continue
+		}
+		if *e.Partitions < 1 {
+			return fmt.Errorf("edge %q -> %q: partitions should not be smaller than 1", e.From, e.To)
+		}
+		if to := pl.GetVertex(e.To); to != nil && *e.Partitions > 1 && to.IsReduceUDF() && !to.UDF.GroupBy.Keyed {
+			return fmt.Errorf("edge %q -> %q: partitions should not > 1 when the to vertex is a non-keyed reduce vertex", e.From, e.To)
+		}
+	}
+	for _, v := range pl.Spec.Vertices {
+		if !v.IsReduceUDF() && !isOrderedMapOrSink(pl, v) {
+			continue
+		}
+		want := pl.NumOfPartitions(v.Name)
+		for _, e := range pl.GetFromEdges(v.Name) {
+			if got := pl.GetEdgePartitionCount(e); got != want {
+				return fmt.Errorf("vertex %q: all the incoming edges of a reduce vertex or a vertex with ordered processing should have the same partitions, edge %q -> %q has %d, expected %d", v.Name, e.From, e.To, got, want)
+			}
+		}
+	}
+	return nil
+}
+
+// isOrderedMapOrSink returns whether ordered processing is enabled for a Map or Sink vertex.
+// The vertex-level config takes precedence over the pipeline-level config.
+func isOrderedMapOrSink(pl dfv1.Pipeline, v dfv1.AbstractVertex) bool {
+	if !v.IsMapUDF() && !v.IsASink() {
+		return false
+	}
+	if v.Ordered != nil {
+		return v.Ordered.Enabled
+	}
+	return pl.Spec.Ordered != nil && pl.Spec.Ordered.Enabled
 }
 
 // validateOrderedProcessing validates the ordered processing configuration.

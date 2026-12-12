@@ -489,6 +489,22 @@ func Test_buildReducesVertices(t *testing.T) {
 	assert.Equal(t, int32(2), *r[pl.Name+"-"+pl.Spec.Vertices[1].Name].Spec.Replicas)
 }
 
+func Test_buildReduceVertexPartitionsFromEdges(t *testing.T) {
+	pl := testReducePipeline.DeepCopy()
+	pl.Spec.Vertices[1].UDF.GroupBy.Keyed = true
+	for i := range pl.Spec.Edges {
+		if pl.Spec.Edges[i].To == pl.Spec.Vertices[1].Name {
+			pl.Spec.Edges[i].Partitions = ptr.To[int32](3)
+		}
+	}
+	r := buildVertices(pl, zaptest.NewLogger(t).Sugar())
+	v := r[pl.Name+"-"+pl.Spec.Vertices[1].Name]
+	assert.Equal(t, int32(3), *v.Spec.Replicas)
+	assert.Equal(t, int32(3), *v.Spec.Partitions)
+	assert.Equal(t, 3, v.GetPartitionCount())
+	assert.Len(t, v.GetFromBuffers(), 3)
+}
+
 func Test_pauseAndResumePipeline(t *testing.T) {
 
 	t.Run("test normal pipeline", func(t *testing.T) {
@@ -784,18 +800,28 @@ func Test_copyEdges(t *testing.T) {
 		assert.Equal(t, "p2", result[0].To)
 		assert.NotNil(t, result[0].ToVertexLimits)
 		assert.Equal(t, int64(dfv1.DefaultBufferLength), int64(*result[0].ToVertexLimits.BufferMaxLength))
-		assert.Equal(t, int32(2), *result[0].ToVertexPartitionCount)
-		assert.Equal(t, int32(1), *result[0].FromVertexPartitionCount)
+		assert.Equal(t, int32(2), *result[0].Partitions)
 
 		edges = []dfv1.Edge{{From: "p2", To: "p3"}}
 		result = copyEdges(pl, edges)
 		assert.Equal(t, 1, len(result))
 		assert.Equal(t, "p2", result[0].From)
 		assert.Equal(t, "p3", result[0].To)
-		assert.Equal(t, int32(1), *result[0].ToVertexPartitionCount)
-		assert.Equal(t, int32(2), *result[0].FromVertexPartitionCount)
+		assert.Equal(t, int32(1), *result[0].Partitions)
 	})
 
+	t.Run("test edge partitions are resolved", func(t *testing.T) {
+		pl := testPipeline.DeepCopy()
+		pl.Spec.Vertices[1].Partitions = ptr.To[int32](4)
+		pl.Spec.Vertices[2].Partitions = ptr.To[int32](3)
+		pl.Spec.Edges[0].Partitions = ptr.To[int32](2)
+		result := copyEdges(pl, pl.Spec.Edges)
+		// set on the edge
+		assert.Equal(t, int32(2), *result[0].Partitions)
+		assert.Equal(t, 2, result[0].GetPartitionCount())
+		// not set on the edge, defaults to the to vertex partitions
+		assert.Equal(t, int32(3), *result[1].Partitions)
+	})
 }
 
 func Test_buildISBBatchJob(t *testing.T) {

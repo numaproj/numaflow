@@ -437,20 +437,10 @@ func (in *BufferServiceConfig) DeepCopy() *BufferServiceConfig {
 func (in *CombinedEdge) DeepCopyInto(out *CombinedEdge) {
 	*out = *in
 	in.Edge.DeepCopyInto(&out.Edge)
-	if in.FromVertexPartitionCount != nil {
-		in, out := &in.FromVertexPartitionCount, &out.FromVertexPartitionCount
-		*out = new(int32)
-		**out = **in
-	}
 	if in.FromVertexLimits != nil {
 		in, out := &in.FromVertexLimits, &out.FromVertexLimits
 		*out = new(VertexLimits)
 		(*in).DeepCopyInto(*out)
-	}
-	if in.ToVertexPartitionCount != nil {
-		in, out := &in.ToVertexPartitionCount, &out.ToVertexPartitionCount
-		*out = new(int32)
-		**out = **in
 	}
 	if in.ToVertexLimits != nil {
 		in, out := &in.ToVertexLimits, &out.ToVertexLimits
@@ -707,6 +697,11 @@ func (in *Edge) DeepCopyInto(out *Edge) {
 	if in.OnFull != nil {
 		in, out := &in.OnFull, &out.OnFull
 		*out = new(BufferFullWritingStrategy)
+		**out = **in
+	}
+	if in.Partitions != nil {
+		in, out := &in.Partitions, &out.Partitions
+		*out = new(int32)
 		**out = **in
 	}
 	return
