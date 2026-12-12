@@ -22,8 +22,10 @@ ARG TARGETPLATFORM
 ARG ENABLE_MEMORY_PROFILING=false
 WORKDIR /numaflow
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    protobuf-compiler cmake clang \
+    protobuf-compiler cmake clang libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
+# Link the system OpenSSL statically; it is built with thread support
+ENV OPENSSL_STATIC=1
 
 # Install the pinned toolchain so source-only changes do not re-download it.
 COPY rust/rust-toolchain.toml ./rust-toolchain.toml

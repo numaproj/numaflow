@@ -6,7 +6,9 @@ edition = "2024"
 [dependencies]
 secrecy.workspace = true
 numaflow-shared.workspace = true
-rdkafka = { version = "0.38.0", default-features = false, features = ["cmake-build", "tokio", "ssl-vendored", "gssapi-vendored", "sasl", "curl", "curl-static", "zstd"] }
+# Links the system OpenSSL, not the vendored one: openssl-src builds OpenSSL without
+# threads under crt-static, which corrupts the heap during TLS handshakes
+rdkafka = { version = "0.38.0", default-features = false, features = ["cmake-build", "tokio", "ssl", "gssapi-vendored", "sasl", "curl", "curl-static", "zstd"] }
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
 tokio-util.workspace = true
