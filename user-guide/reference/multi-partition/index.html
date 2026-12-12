@@ -3288,6 +3288,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#vertex-partitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vertex partitions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#edge-partitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge partitions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#effect-on-limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5296,6 +5318,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#vertex-partitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vertex partitions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#edge-partitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge partitions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#effect-on-limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5328,12 +5372,9 @@
 
 <h1 id="multi-partitioned-edges">Multi-partitioned Edges<a class="headerlink" href="#multi-partitioned-edges" title="Permanent link">&para;</a></h1>
 <p>To achieve higher throughput(&gt; 10K but &lt; 30K tps), users can create <a href="../../../core-concepts/pipeline/">pipelines</a> with multi-partitioned edges. Multi-partitioned edges are only supported for <a href="../../../core-concepts/pipeline/">pipelines</a> with JetStream as <a href="../../../core-concepts/inter-step-buffer/">Inter-Step Buffer</a>. Please ensure that the JetStream is provisioned with more nodes to support higher throughput.</p>
-<blockquote>
-<p>[!WARNING]
-To be updated once deprecated
-The partition count of an edge is determined by the vertex reading the data, so to create a multi-partitioned edge we need to configure the vertex reading the data (to-vertex) to have multiple partitions. The buffers themselves are owned by the edge: each incoming edge of a vertex gets its own set of partitioned buffers, so a vertex joining two upstream vertices with <code>partitions: 3</code> reads 6 buffers in total.</p>
-</blockquote>
-<p>The following code snippet provides an example of how to configure a vertex (in this case, the <code>cat</code> vertex) to have multiple partitions, which enables it (<code>cat</code> vertex) to read at a higher throughput.</p>
+<p>Each <a href="../../../specifications/edges-buffers-buckets/#edges">edge</a> is backed by one or more <a href="../../../specifications/edges-buffers-buckets/#buffer">buffers</a>, one per <a href="../../../specifications/edges-buffers-buckets/#partition">partition</a>. An edge with a single partition has one buffer, and a multi-partitioned edge has one buffer per partition. Each buffer is backed by a separate stream in the <a href="../../../core-concepts/inter-step-buffer/">Inter-Step Buffer</a>, for example a JetStream stream.</p>
+<h2 id="vertex-partitions">Vertex partitions<a class="headerlink" href="#vertex-partitions" title="Permanent link">&para;</a></h2>
+<p>The <code>partitions</code> of a vertex sets the partition count of every incoming edge of the vertex. The following example configures the <code>cat</code> vertex to have 3 partitions, so each of its incoming edges has 3 buffers.</p>
 <div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numaflow.numaproj.io/v1alpha1</span>
 <span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Pipeline</span>
 <span class="nt">metadata</span><span class="p">:</span>
@@ -5347,9 +5388,34 @@ The partition count of an edge is determined by the vertex reading the data, so 
 <span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quay.io/numaio/numaflow-go/map-cat:stable</span><span class="w"> </span><span class="c1"># A UDF which simply cats the message</span>
 <span class="w">          </span><span class="nt">imagePullPolicy</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Always</span>
 </code></pre></div>
+<h2 id="edge-partitions">Edge partitions<a class="headerlink" href="#edge-partitions" title="Permanent link">&para;</a></h2>
+<p>An edge can override the partitions of its <code>to</code> vertex with its own <code>partitions</code>. If it is not set, the edge uses the <code>partitions</code> of the <code>to</code> vertex, or 1 if that is not set either.</p>
+<p>A Map or Sink vertex reads every partition of every incoming edge, so its incoming edges can have different partition counts. In the following example, <code>cat</code> joins <code>in-one</code> and <code>in-two</code>, and reads 2 + 3 = 5 partitions.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">vertices</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">in-one</span>
+<span class="w">      </span><span class="nt">source</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">generator</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">in-two</span>
+<span class="w">      </span><span class="nt">source</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">generator</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cat</span>
+<span class="w">      </span><span class="nt">partitions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<span class="w">      </span><span class="nt">udf</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">container</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quay.io/numaio/numaflow-go/map-cat:stable</span>
+<span class="w">  </span><span class="nt">edges</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">in-one</span>
+<span class="w">      </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cat</span>
+<span class="w">      </span><span class="nt">partitions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span><span class="w"> </span><span class="c1"># overrides the partitions of cat for this edge</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">in-two</span>
+<span class="w">      </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cat</span><span class="w"> </span><span class="c1"># uses the partitions of cat, i.e. 3</span>
+</code></pre></div>
+<p>A Reduce vertex, or a Map or Sink vertex with <a href="../ordered-processing/">ordered processing</a>, hashes the keys of a message to a partition index and runs one pod per partition index, which reads that partition on every incoming edge. So all of its incoming edges must have the same partition count, and it must match the <code>partitions</code> of the vertex if that is set. The number of pods is that partition count. The partition count of a Reduce vertex cannot be changed after it is created.</p>
+<p>The partitions of an edge are always 1 when the <code>to</code> vertex is a non-keyed Reduce.</p>
 <h2 id="effect-on-limits">Effect on limits<a class="headerlink" href="#effect-on-limits" title="Permanent link">&para;</a></h2>
-<p>The <code>readBatchSize</code> and <code>concurrency</code> limits apply per <a href="../../../specifications/edges-buffers-buckets/#buffers">buffer</a>, so a vertex's in-flight
-message ceiling scales with its partition count and its number of incoming <a href="../../../specifications/edges-buffers-buckets/#edges">edges</a>. Review
+<p>The <code>readBatchSize</code> and <code>concurrency</code> limits apply per buffer, i.e. per partition of an edge, so a vertex's in-flight
+message ceiling scales with the partitions of its incoming <a href="../../../specifications/edges-buffers-buckets/#edges">edges</a>. Review
 <a href="../pipeline-tuning/#multiple-partitions-and-joins">Multiple partitions and joins</a> when
 increasing partitions on a vertex with a non-default <code>concurrency</code>.</p>
 

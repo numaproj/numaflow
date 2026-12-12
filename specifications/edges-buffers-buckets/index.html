@@ -5528,8 +5528,8 @@
 <p>Each <code>edge</code> could have a name for internal usage, the naming convention is <code>{namespace}-{pipeline-name}-{from-vertex-name}-{to-vertex-name}</code>.</p>
 <p>An edge carries its data in its own set of <a href="#buffers">buffers</a>, and its watermarks in its own <a href="#buckets">bucket</a>.</p>
 <h2 id="buffer">Buffer<a class="headerlink" href="#buffer" title="Permanent link">&para;</a></h2>
-<p><code>Buffer</code> is <code>InterStepBuffer</code> behind the <a href="#edges">edges</a>, the FIFO queue that carries messages across one edge. </p>
-<p>Buffers are owned by the edge. Each edge <code>from</code> -&gt; <code>to</code> has its own set of buffers. The <code>from</code> vertex writes to them and the <code>to</code> vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.</p>
+<p><code>Buffer</code> is <code>InterStepBuffer</code> behind the <a href="#edges">edges</a>, a FIFO queue that carries messages across one edge. Each buffer is backed by a stream in the ISB.</p>
+<p>Buffers are owned by the edge. Each edge <code>from</code> -&gt; <code>to</code> has its own set of buffers, one per <a href="#partition">partition</a>: an edge with a single partition has one buffer, and a multi-partitioned edge has one buffer per partition. The <code>from</code> vertex writes to them and the <code>to</code> vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.</p>
 <ul>
 <li>A Source vertex has no from buffers and one set of to buffers for each outgoing edge.</li>
 <li>A Sink vertex has no to buffers.</li>
@@ -5537,11 +5537,18 @@
 <li>A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full <code>x</code> -&gt; <code>z</code> buffer does not block <code>y</code> -&gt; <code>z</code>.</li>
 </ul>
 <h3 id="jetstream">JetStream<a class="headerlink" href="#jetstream" title="Permanent link">&para;</a></h3>
-<p>With the JetStream ISB Service, each <a href="#partitions">partition</a> in a buffer is JetStream's Stream.</p>
+<p>With the JetStream ISB Service, each buffer is a JetStream stream.</p>
 <h2 id="partition">Partition<a class="headerlink" href="#partition" title="Permanent link">&para;</a></h2>
-<p>A <a href="#buffer">buffer</a> on an edge can have more than one partition. An edge with <code>N</code> partitions has <code>N</code> buffers, indexed <code>0</code> to <code>N-1</code>.</p>
-<p><code>N</code> is the <code>partitions</code> count of the <code>to</code> vertex. It defaults to 1, and it is always 1 when the <code>to</code> vertex is a non-keyed Reduce.</p>
-<p>A vertex reads the sum of the partitions of its incoming edges. Today every incoming edge takes the <code>to</code> vertex's <code>partitions</code>, so a vertex with <code>partitions: 3</code> and two incoming edges reads 3 + 3 = 6 buffers. Buffers are owned by the edge, so a per-edge partition count can be added later for Map and Sink. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge.</p>
+<p>An edge can have more than one partition. An edge with <code>N</code> partitions has <code>N</code> <a href="#buffer">buffers</a>, indexed <code>0</code> to <code>N-1</code>. The partition index of a buffer is its index on the edge.</p>
+<p><code>N</code> is the <code>partitions</code> of the edge if set. Otherwise it is the <code>partitions</code> of the <code>to</code> vertex, which defaults to 1. It is always 1 when the <code>to</code> vertex is a non-keyed Reduce.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">edges</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">x</span>
+<span class="w">    </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">z</span>
+<span class="w">    </span><span class="nt">partitions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span><span class="w"> </span><span class="c1"># overrides the partitions of z for this edge</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">y</span>
+<span class="w">    </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">z</span><span class="w">         </span><span class="c1"># uses the partitions of z</span>
+</code></pre></div>
+<p>A vertex reads the sum of the partitions of its incoming edges, so a Map vertex <code>z</code> with <code>partitions: 3</code> joining <code>x</code> (with <code>partitions: 2</code> on the edge) and <code>y</code> reads 2 + 3 = 5 buffers. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge. The validation rejects a pipeline where they differ.</p>
 <p><strong>Writing.</strong> The writer picks a partition for each message by hashing:</p>
 <ul>
 <li>the message keys, if the <code>to</code> vertex is a Reduce, or a Map or Sink with <a href="../../user-guide/reference/ordered-processing/">ordered processing</a> enabled;</li>

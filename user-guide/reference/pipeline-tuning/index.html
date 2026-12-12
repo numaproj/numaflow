@@ -5598,8 +5598,9 @@ processing cycle.</p>
 reads gets its own independent budget, so a pod's total in-flight ceiling is:</p>
 <div class="highlight"><pre><span></span><code>concurrency x (number of buffers the pod reads)
 </code></pre></div>
-<p>Buffers are owned by edges, so a vertex with two incoming edges reads two separate buffers
-per partition. How many buffers a single pod reads depends on the vertex:</p>
+<p>Buffers are owned by edges, and an edge has one buffer per partition, so a vertex reads each buffer of each incoming edge separately.
+An edge has the <code>partitions</code> of its <code>to</code> vertex unless it sets its own
+<a href="../multi-partition/#edge-partitions"><code>partitions</code></a>. How many buffers a single pod reads depends on the vertex:</p>
 <table>
 <thead>
 <tr>
@@ -5611,13 +5612,13 @@ per partition. How many buffers a single pod reads depends on the vertex:</p>
 <tbody>
 <tr>
 <td>Map / Sink, single incoming edge</td>
-<td><code>partitions</code></td>
-<td><code>concurrency x partitions</code></td>
+<td><code>P</code> (the partitions of the edge)</td>
+<td><code>concurrency x P</code></td>
 </tr>
 <tr>
-<td>Map / Sink, join of <code>E</code> incoming edges</td>
-<td><code>E x partitions</code></td>
-<td><code>concurrency x E x partitions</code></td>
+<td>Map / Sink, join of incoming edges with <code>P1, P2, ...</code> partitions</td>
+<td><code>P1 + P2 + ...</code></td>
+<td><code>concurrency x (P1 + P2 + ...)</code></td>
 </tr>
 <tr>
 <td>Ordered Map / Sink</td>

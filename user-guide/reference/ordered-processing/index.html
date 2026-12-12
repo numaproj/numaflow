@@ -5618,6 +5618,8 @@ the sequence A, B, C - even if B has an earlier event timestamp than A.</p>
 <li>Autoscaling is disabled for that vertex - you must not set <code>scale.min</code> or <code>scale.max</code>.</li>
 <li>Messages are routed to partitions by hashing their keys, ensuring all messages with the same key go to the same pod,
   preserving their arrival order.</li>
+<li>All the incoming edges of the vertex must have the same partition count. If an edge sets its own
+  <a href="../multi-partition/#edge-partitions"><code>partitions</code></a>, it must match the other edges and the <code>partitions</code> of the vertex.</li>
 </ul>
 <h2 id="pipeline-specification">Pipeline Specification<a class="headerlink" href="#pipeline-specification" title="Permanent link">&para;</a></h2>
 <p>Enable order-preserving processing by setting <code>ordered.enabled: true</code> at the pipeline level. For Map and Sink
