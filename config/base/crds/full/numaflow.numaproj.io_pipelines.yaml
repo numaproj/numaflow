@@ -92,6 +92,10 @@ spec:
                       - retryUntilSuccess
                       - discardLatest
                       type: string
+                    partitions:
+                      format: int32
+                      minimum: 1
+                      type: integer
                     to:
                       type: string
                   required:
@@ -13509,6 +13513,9 @@ spec:
                   - name
                   type: object
                 type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               watermark:
                 default:
                   disabled: false

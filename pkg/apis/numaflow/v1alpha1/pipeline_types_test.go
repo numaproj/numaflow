@@ -77,10 +77,11 @@ func Test_GetFromEdges(t *testing.T) {
 }
 
 func Test_GetAllBuffers(t *testing.T) {
+	// One buffer per edge: input->p1 and p1->output.
 	s := testPipeline.GetAllBuffers()
 	assert.Equal(t, 2, len(s))
-	assert.Contains(t, s, testPipeline.Namespace+"-"+testPipeline.Name+"-p1-0")
-	assert.Contains(t, s, testPipeline.Namespace+"-"+testPipeline.Name+"-output-0")
+	assert.Contains(t, s, testPipeline.Namespace+"-"+testPipeline.Name+"-input-p1-0")
+	assert.Contains(t, s, testPipeline.Namespace+"-"+testPipeline.Name+"-p1-output-0")
 }
 
 func Test_GetVertex(t *testing.T) {
@@ -484,8 +485,10 @@ func Test_GetAllBuckets(t *testing.T) {
 }
 
 func Test_FindVertexWithBuffer(t *testing.T) {
-	v := testPipeline.FindVertexWithBuffer(GenerateBufferName(testNamespace, testPipelineName, "p1", 0))
+	// Buffer for the input->p1 edge; FindVertexWithBuffer returns the to vertex (p1).
+	v := testPipeline.FindVertexWithBuffer(GenerateBufferName(testNamespace, testPipelineName, "input", "p1", 0))
 	assert.NotNil(t, v)
+	assert.Equal(t, "p1", v.Name)
 }
 
 func Test_GetSideInputManagerDeployments(t *testing.T) {
@@ -660,4 +663,50 @@ func TestOrdered_IsEnabled(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func Test_GetEdgePartitionCount(t *testing.T) {
+	keyedReduce := &UDF{GroupBy: &GroupBy{Keyed: true}}
+	pl := Pipeline{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "pl"},
+		Spec: PipelineSpec{
+			Vertices: []AbstractVertex{
+				{Name: "x", Source: &Source{}},
+				{Name: "y", Source: &Source{}},
+				{Name: "map", Partitions: ptr.To[int32](3), UDF: &UDF{}},
+				{Name: "plain", UDF: &UDF{}},
+				{Name: "reduce", UDF: keyedReduce},
+				{Name: "global", Partitions: ptr.To[int32](4), UDF: &UDF{GroupBy: &GroupBy{}}},
+			},
+			Edges: []Edge{
+				{From: "x", To: "map", Partitions: ptr.To[int32](2)},
+				{From: "y", To: "map"},
+				{From: "map", To: "plain"},
+				{From: "x", To: "reduce", Partitions: ptr.To[int32](5)},
+				{From: "y", To: "reduce", Partitions: ptr.To[int32](5)},
+				{From: "plain", To: "global", Partitions: ptr.To[int32](2)},
+			},
+		},
+	}
+	edges := pl.ListAllEdges()
+	// edge override
+	assert.Equal(t, 2, pl.GetEdgePartitionCount(edges[0]))
+	// defaults to the to vertex partitions
+	assert.Equal(t, 3, pl.GetEdgePartitionCount(edges[1]))
+	// defaults to 1
+	assert.Equal(t, 1, pl.GetEdgePartitionCount(edges[2]))
+	assert.Equal(t, 5, pl.GetEdgePartitionCount(edges[3]))
+	// a non-keyed reduce is always 1
+	assert.Equal(t, 1, pl.GetEdgePartitionCount(edges[5]))
+	assert.Equal(t, 0, pl.GetEdgePartitionCount(Edge{From: "x", To: "missing"}))
+
+	// a join reads the sum of the partitions of its incoming edges
+	assert.Equal(t, []string{"ns-pl-x-map-0", "ns-pl-x-map-1", "ns-pl-y-map-0", "ns-pl-y-map-1", "ns-pl-y-map-2"}, pl.GetFromBuffers("map"))
+
+	// the partitions of a vertex come from its incoming edges when not set on the vertex
+	assert.Equal(t, 3, pl.NumOfPartitions("map"))
+	assert.Equal(t, 1, pl.NumOfPartitions("plain"))
+	assert.Equal(t, 5, pl.NumOfPartitions("reduce"))
+	assert.Equal(t, 1, pl.NumOfPartitions("global"))
+	assert.Equal(t, 0, pl.NumOfPartitions("missing"))
 }

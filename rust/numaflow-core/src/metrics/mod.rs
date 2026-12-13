@@ -14,7 +14,7 @@ use prometheus_client::metrics::histogram::Histogram;
 use prometheus_client::registry::Registry;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -168,6 +168,17 @@ const REDUCE_PNF_PROCESS_TIME: &str = "pnf_process_time";
 const REDUCE_WATERMARK_LAG: &str = "watermark_lag";
 const REDUCE_PBQ_WRITE_TOTAL: &str = "pbq_write";
 
+// ISB-agnostic metrics emitted by the generic ISB reader and writer. They
+// replace the isb_jetstream_* names, which stay for backward compatibility
+// until they are deprecated.
+const ISB_REGISTRY_PREFIX: &str = "isb";
+const ISB_READ_ERROR_TOTAL: &str = "read_error";
+const ISB_WRITE_ERROR_TOTAL: &str = "write_error";
+const ISB_READ_TIME: &str = "read_time";
+const ISB_WRITE_TIME: &str = "write_time";
+const ISB_ACK_TIME: &str = "ack_time";
+const ISB_NACK_TIME: &str = "nack_time";
+
 // jetstream isb processing times
 const JETSTREAM_ISB_READ_TIME_TOTAL: &str = "read_time_total";
 const JETSTREAM_ISB_WRITE_TIME_TOTAL: &str = "write_time_total";
@@ -201,11 +212,13 @@ pub(crate) enum PipelineComponents<C: crate::typ::NumaflowTypeConfig> {
     Reduce(UserDefinedReduce),
 }
 
-/// WatermarkFetcherState holds watermark handle and partition count for fetching watermarks
+/// WatermarkFetcherState holds watermark handle and the partitions to report watermarks for.
 #[derive(Clone)]
 pub(crate) struct WatermarkFetcherState {
     pub(crate) watermark_handle: WatermarkHandle,
-    pub(crate) partitions: Vec<u16>,
+    /// Partitions this pod reads, per ingress edge (from vertex). Buffers are edge-owned, so
+    /// each edge has its own partitions. Empty for a source, which reports partition 0.
+    pub(crate) partitions: HashMap<&'static str, Vec<u16>>,
 }
 
 /// Process-bound state for the metrics server.
@@ -471,6 +484,8 @@ pub(crate) struct PipelineMetrics {
     // sink forwarder specific metrics
     pub(crate) sink_forwarder: SinkForwarderMetrics,
     pub(crate) jetstream_isb: JetStreamISBMetrics,
+    // ISB-agnostic metrics emitted by the generic ISB reader and writer
+    pub(crate) isb: ISBMetrics,
     pub(crate) pending_raw: Family<Vec<(String, String)>, Gauge>,
     // reduce specific metrics
     pub(crate) reduce: ReduceMetrics,
@@ -757,6 +772,35 @@ impl SinkForwarderMetrics {
                         LATENCY_HISTOGRAM_BUCKETS,
                     ))
                 }),
+        }
+    }
+}
+
+/// ISB-agnostic metrics emitted by the generic ISB reader and writer, labeled
+/// with the buffer.
+pub(crate) struct ISBMetrics {
+    pub(crate) read_error_total: Family<Vec<(String, String)>, Counter>,
+    pub(crate) write_error_total: Family<Vec<(String, String)>, Counter>,
+    pub(crate) read_time_total: Family<Vec<(String, String)>, Histogram>,
+    pub(crate) write_time_total: Family<Vec<(String, String)>, Histogram>,
+    pub(crate) ack_time_total: Family<Vec<(String, String)>, Histogram>,
+    pub(crate) nack_time_total: Family<Vec<(String, String)>, Histogram>,
+}
+
+impl ISBMetrics {
+    pub(crate) fn new() -> Self {
+        let histogram = || {
+            Family::<Vec<(String, String)>, Histogram>::new_with_constructor(|| {
+                Histogram::new(exponential_buckets_range(100.0, 60000000.0 * 2.0, 10))
+            })
+        };
+        Self {
+            read_error_total: Family::<Vec<(String, String)>, Counter>::default(),
+            write_error_total: Family::<Vec<(String, String)>, Counter>::default(),
+            read_time_total: histogram(),
+            write_time_total: histogram(),
+            ack_time_total: histogram(),
+            nack_time_total: histogram(),
         }
     }
 }
@@ -1122,6 +1166,7 @@ impl PipelineMetrics {
             source_forwarder: SourceForwarderMetrics::new(),
             sink_forwarder: SinkForwarderMetrics::new(),
             jetstream_isb: JetStreamISBMetrics::new(),
+            isb: ISBMetrics::new(),
             pending_raw: Family::<Vec<(String, String)>, Gauge>::default(),
             reduce: ReduceMetrics::new(),
         };
@@ -1130,6 +1175,7 @@ impl PipelineMetrics {
         Self::register_source_forwarder_metrics(&metrics, &mut registry);
         Self::register_sink_forwarder_metrics(&metrics, &mut registry);
         Self::register_jetstream_isb_metrics(&metrics, &mut registry);
+        Self::register_isb_metrics(&metrics, &mut registry);
         Self::register_vertex_metrics(&metrics, &mut registry);
         Self::register_reduce_metrics(&metrics, &mut registry);
         metrics
@@ -1340,6 +1386,40 @@ impl PipelineMetrics {
             ON_SUCCESS_SINK_WRITE_PROCESSING_TIME,
             "Processing times of write operations to a on-success sink (100 microseconds to 20 minutes)",
             metrics.sink_forwarder.onsuccess_sink_write_processing_time.clone(),
+        );
+    }
+
+    fn register_isb_metrics(metrics: &Self, registry: &mut Registry) {
+        let isb_registry = registry.sub_registry_with_prefix(ISB_REGISTRY_PREFIX);
+        isb_registry.register(
+            ISB_READ_ERROR_TOTAL,
+            "Total number of ISB read errors",
+            metrics.isb.read_error_total.clone(),
+        );
+        isb_registry.register(
+            ISB_WRITE_ERROR_TOTAL,
+            "Total number of ISB write errors",
+            metrics.isb.write_error_total.clone(),
+        );
+        isb_registry.register(
+            ISB_READ_TIME,
+            "Processing times of ISB read operations (100 microseconds to 2 minutes)",
+            metrics.isb.read_time_total.clone(),
+        );
+        isb_registry.register(
+            ISB_WRITE_TIME,
+            "Processing times of ISB write operations (100 microseconds to 2 minutes)",
+            metrics.isb.write_time_total.clone(),
+        );
+        isb_registry.register(
+            ISB_ACK_TIME,
+            "Processing times of ISB ack operations (100 microseconds to 2 minutes)",
+            metrics.isb.ack_time_total.clone(),
+        );
+        isb_registry.register(
+            ISB_NACK_TIME,
+            "Processing times of ISB nack operations (100 microseconds to 2 minutes)",
+            metrics.isb.nack_time_total.clone(),
         );
     }
 
@@ -1663,12 +1743,26 @@ pub async fn watermark_handler(
         WatermarkHandle::ISB(isb_handle) => {
             let handle_clone = isb_handle.clone();
 
-            // For reduce vertices, only return partition 0 since they read from single partition
-            // For other vertex types, fetch watermarks for all partitions
-            // watermark_fetcher_state.partition_count will already be set to 1 for reduce vertex
-            for partition_idx in watermark_fetcher_state.partitions.iter() {
+            // With `from`, report only that edge's partitions. Without it, report every
+            // partition this pod reads, each as the min across the edges that have it.
+            let partition_idxs: Vec<u16> = match params.from.as_deref() {
+                Some(from) => watermark_fetcher_state
+                    .partitions
+                    .get(from)
+                    .cloned()
+                    .unwrap_or_default(),
+                None => watermark_fetcher_state
+                    .partitions
+                    .values()
+                    .flatten()
+                    .copied()
+                    .collect::<BTreeSet<u16>>()
+                    .into_iter()
+                    .collect(),
+            };
+            for partition_idx in partition_idxs {
                 let watermark = handle_clone
-                    .fetch_head_watermark(params.from.as_deref(), *partition_idx)
+                    .fetch_head_watermark(params.from.as_deref(), partition_idx)
                     .await;
                 partitions.insert(partition_idx.to_string(), watermark.timestamp_millis());
             }
@@ -1777,7 +1871,7 @@ async fn components_status(state: &MetricsState) -> StatusCode {
 pub(crate) enum LagReader<C: crate::typ::NumaflowTypeConfig> {
     Source(Box<Source<C>>),
     #[allow(clippy::upper_case_acronyms)]
-    ISB(Vec<ISBReaderOrchestrator<C>>), // multiple partitions
+    ISB(ISBReaderOrchestrator<C>), // every buffer the pod reads
 }
 
 /// PendingReader is responsible for periodically checking the lag of the reader
@@ -1888,10 +1982,10 @@ async fn expose_pending_metrics<C: crate::typ::NumaflowTypeConfig>(
                     error!("Failed to get pending messages: {:?}", err);
                 }
             },
-            LagReader::ISB(readers) => {
-                for reader in readers {
-                    let reader_name = reader.name();
-                    match fetch_isb_pending(reader).await {
+            LagReader::ISB(reader) => {
+                for (reader_name, pending) in reader.pending().await {
+                    // default to -1(unavailable)
+                    match pending.map(|p| p.map_or(-1, |p| p as i64)) {
                         Ok(pending) => {
                             if last_logged.elapsed().as_secs() >= 60 {
                                 info!(
@@ -1928,13 +2022,6 @@ async fn fetch_source_pending<C: crate::typ::NumaflowTypeConfig>(
     lag_reader: &Source<C>,
 ) -> crate::error::Result<i64> {
     let response: i64 = lag_reader.pending().await?.map_or(-1, |p| p as i64); // default to -1(unavailable)
-    Ok(response)
-}
-
-async fn fetch_isb_pending<C: crate::typ::NumaflowTypeConfig>(
-    reader: &mut ISBReaderOrchestrator<C>,
-) -> crate::error::Result<i64> {
-    let response: i64 = reader.pending().await?.map_or(-1, |p| p as i64); // default to -1(unavailable)
     Ok(response)
 }
 

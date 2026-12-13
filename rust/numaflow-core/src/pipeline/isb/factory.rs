@@ -12,10 +12,13 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Result;
 use crate::config::pipeline::ToVertexConfig;
-use crate::config::pipeline::isb::{BufferWriterConfig, ISBClientConfig, ISBConfig, Stream};
+use crate::config::pipeline::isb::{
+    BufferReaderConfig, BufferWriterConfig, ISBClientConfig, ISBConfig, Stream,
+};
 use crate::pipeline::isb::dyn_adapter::{ISBReaderRef, ISBWriterRef};
 use crate::pipeline::isb::inmemory::InMemoryFactory;
 use crate::pipeline::isb::jetstream::JetStreamFactory;
+use crate::pipeline::isb::reader::ISBStreamReader;
 use numaflow_shared::isb::jetstream::create_js_context;
 use numaflow_shared::kv::KVStore;
 
@@ -51,6 +54,24 @@ pub(crate) trait ISBFactory: Send + Sync {
         isb_config: Option<&ISBConfig>,
         cln_token: CancellationToken,
     ) -> Result<ISBWriterRef>;
+
+    /// Creates a reader for every given stream, in the order given.
+    async fn create_readers(
+        &self,
+        streams: Vec<(Stream, BufferReaderConfig)>,
+        isb_config: Option<&ISBConfig>,
+    ) -> Result<Vec<ISBStreamReader>> {
+        let mut readers = Vec::with_capacity(streams.len());
+        for (stream, config) in streams {
+            let reader = self.create_reader(stream.clone(), isb_config).await?;
+            readers.push(ISBStreamReader {
+                stream,
+                config,
+                reader,
+            });
+        }
+        Ok(readers)
+    }
 
     /// Creates writers for all streams in the given vertex configurations.
     ///

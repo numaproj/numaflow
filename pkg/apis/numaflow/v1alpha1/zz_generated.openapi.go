@@ -682,7 +682,7 @@ func schema_pkg_apis_numaflow_v1alpha1_AbstractVertex(ref common.ReferenceCallba
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+							Description: "Number of partitions (buffers) of each incoming edge of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -880,7 +880,7 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CombinedEdge is a combination of Edge and some other properties such as vertex type, partitions, limits. It's used to decorate the fromEdges and toEdges of the generated Vertex objects, so that in the vertex pod, it knows the properties of the connected vertices, for example, how many partitioned buffers I should write to, what is the write buffer length, etc.",
+				Description: "CombinedEdge is a combination of Edge and some other properties such as vertex type and limits. It's used to decorate the fromEdges and toEdges of the generated Vertex objects, so that in the vertex pod, it knows the properties of the connected vertices, for example, what is the write buffer length, etc. The partitions of the edge are resolved by the controller and set in the inline Edge.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"from": {
@@ -910,19 +910,19 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 							Format:      "",
 						},
 					},
+					"partitions": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Number of partitions of this edge, i.e. the number of buffers on the edge. Each buffer is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
 					"fromVertexType": {
 						SchemaProps: spec.SchemaProps{
 							Description: "From vertex type.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
-						},
-					},
-					"fromVertexPartitionCount": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The number of partitions of the from vertex, if not provided, the default value is set to \"1\".",
-							Type:        []string{"integer"},
-							Format:      "int32",
 						},
 					},
 					"fromVertexLimits": {
@@ -936,13 +936,6 @@ func schema_pkg_apis_numaflow_v1alpha1_CombinedEdge(ref common.ReferenceCallback
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
-						},
-					},
-					"toVertexPartitionCount": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The number of partitions of the to vertex, if not provided, the default value is set to \"1\".",
-							Type:        []string{"integer"},
-							Format:      "int32",
 						},
 					},
 					"toVertexLimits": {
@@ -1484,6 +1477,13 @@ func schema_pkg_apis_numaflow_v1alpha1_Edge(ref common.ReferenceCallback) common
 							Description: "OnFull specifies the behaviour for the write actions when the inter step buffer is full. There are currently two options, retryUntilSuccess and discardLatest. if not provided, the default value is set to \"retryUntilSuccess\"",
 							Type:        []string{"string"},
 							Format:      "",
+						},
+					},
+					"partitions": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Number of partitions of this edge, i.e. the number of buffers on the edge. Each buffer is backed by a separate stream in the ISB. If not set, it defaults to the \"partitions\" of the \"to\" vertex, or 1 if that is not set either. Every incoming edge of a Reduce vertex, or of a Map or Sink vertex with ordered processing, must resolve to the same partition count. It is always 1 when the \"to\" vertex is a non-keyed Reduce.",
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 				},
@@ -4075,7 +4075,7 @@ func schema_pkg_apis_numaflow_v1alpha1_PipelineLimits(ref common.ReferenceCallba
 				Properties: map[string]spec.Schema{
 					"readBatchSize": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Read batch size for all the vertices in the pipeline, can be overridden by the vertex's limit settings. ReadBatchSize controls only how many messages are fetched in a single read call from the source/buffer; it is not a cap on how many messages may be in-flight (use `concurrency` for that).",
+							Description: "Read batch size for all the vertices in the pipeline, can be overridden by the vertex's limit settings. ReadBatchSize controls only how many messages are fetched in a single read call from the source/buffer; it is not a cap on how many messages may be in-flight (use `concurrency` for that). It applies per buffer, so a pod reading several buffers issues a read of this size against each.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -4108,7 +4108,7 @@ func schema_pkg_apis_numaflow_v1alpha1_PipelineLimits(ref common.ReferenceCallba
 					},
 					"concurrency": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Concurrency defines the maximum number of messages that can be actively in-flight (read but not yet acknowledged) at any given time across each vertex of the pipeline. With read-ahead enabled, the data plane keeps reading new batches from the source/buffer until the number of in-flight messages reaches `concurrency`; once that ceiling is hit, one more batch may be pre-fetched and held ready so that completed messages can be replaced immediately. Therefore the maximum in-flight count per vertex is at most `concurrency + readBatchSize`. `readBatchSize` controls only the size of an individual read; `concurrency` controls how many messages can be processed in parallel. By default, read-ahead is disabled on source vertices (so re-reads on failure stay cheap and source ordering is preserved) and enabled on Map/Sink/ Reduce vertices. To force strictly sequential processing, set `concurrency` to 1 and disable read-ahead via the `NUMAFLOW_READ_AHEAD` environment variable on the vertex's container template. Can be overridden by the vertex's limit settings.",
+							Description: "Concurrency defines the maximum number of messages that can be actively in-flight (read but not yet acknowledged) at any given time, per buffer read by a pod. With read-ahead enabled, the data plane keeps reading new batches from the source/buffer until the number of in-flight messages reaches `concurrency`; once that ceiling is hit, one more batch may be pre-fetched and held ready so that completed messages can be replaced immediately. Therefore the maximum in-flight count per buffer is at most `concurrency + readBatchSize`. This budget is per buffer, not per vertex: buffers are owned by edges, so a pod's total in-flight ceiling is `concurrency` times the number of buffers it reads (one per partition per incoming edge). A Map vertex with 3 partitions joining 2 incoming edges reads 6 buffers. `readBatchSize` controls only the size of an individual read; `concurrency` controls how many messages can be processed in parallel. By default, read-ahead is disabled on source vertices (so re-reads on failure stay cheap and source ordering is preserved) and enabled on Map/Sink/ Reduce vertices. To force strictly sequential processing, set `concurrency` to 1 and disable read-ahead via the `NUMAFLOW_READ_AHEAD` environment variable on the vertex's container template. Can be overridden by the vertex's limit settings.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -4185,6 +4185,10 @@ func schema_pkg_apis_numaflow_v1alpha1_PipelineSpec(ref common.ReferenceCallback
 					"vertices": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{
+								"x-kubernetes-list-map-keys": []interface{}{
+									"name",
+								},
+								"x-kubernetes-list-type":       "map",
 								"x-kubernetes-patch-merge-key": "name",
 								"x-kubernetes-patch-strategy":  "merge",
 							},
@@ -6690,7 +6694,7 @@ func schema_pkg_apis_numaflow_v1alpha1_VertexLimits(ref common.ReferenceCallback
 				Properties: map[string]spec.Schema{
 					"readBatchSize": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Read batch size from the source or buffer. It overrides the settings from pipeline limits. ReadBatchSize controls only how many messages are fetched in a single read call from the source/buffer; it is not a cap on how many messages may be in-flight (use `concurrency` for that).",
+							Description: "Read batch size from the source or buffer. It overrides the settings from pipeline limits. ReadBatchSize controls only how many messages are fetched in a single read call from the source/buffer; it is not a cap on how many messages may be in-flight (use `concurrency` for that). It applies per buffer, so a pod reading several buffers issues a read of this size against each.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -6723,7 +6727,7 @@ func schema_pkg_apis_numaflow_v1alpha1_VertexLimits(ref common.ReferenceCallback
 					},
 					"concurrency": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Concurrency defines the maximum number of messages that can be actively in-flight (read but not yet acknowledged) at any given time. With read-ahead enabled, the data plane keeps reading new batches from the source/buffer until the number of in-flight messages reaches `concurrency`; once that ceiling is hit, one more batch may be pre-fetched and held ready so that completed messages can be replaced immediately. Therefore the maximum in-flight count is at most `concurrency + readBatchSize`. `readBatchSize` controls only the size of an individual read; `concurrency` controls how many messages can be processed in parallel. It overrides the settings from pipeline limits. By default, read-ahead is disabled on source vertices and enabled on Map/Sink/Reduce vertices. To force strictly sequential processing, set `concurrency` to 1 and disable read-ahead via the `NUMAFLOW_READ_AHEAD` environment variable on the vertex's container template.",
+							Description: "Concurrency defines the maximum number of messages that can be actively in-flight (read but not yet acknowledged) at any given time, per buffer read by a pod. With read-ahead enabled, the data plane keeps reading new batches from the source/buffer until the number of in-flight messages reaches `concurrency`; once that ceiling is hit, one more batch may be pre-fetched and held ready so that completed messages can be replaced immediately. Therefore the maximum in-flight count per buffer is at most `concurrency + readBatchSize`. This budget is per buffer, not per vertex: buffers are owned by edges, so a pod's total in-flight ceiling is `concurrency` times the number of buffers it reads (one per partition per incoming edge). For an ordered Map/Sink vertex the controller forces `concurrency` to 1, which means one in-flight message per partition, the unit ordering is guaranteed in. `readBatchSize` controls only the size of an individual read; `concurrency` controls how many messages can be processed in parallel. It overrides the settings from pipeline limits. By default, read-ahead is disabled on source vertices and enabled on Map/Sink/Reduce vertices. To force strictly sequential processing, set `concurrency` to 1 and disable read-ahead via the `NUMAFLOW_READ_AHEAD` environment variable on the vertex's container template.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -7029,7 +7033,7 @@ func schema_pkg_apis_numaflow_v1alpha1_VertexSpec(ref common.ReferenceCallback) 
 					},
 					"partitions": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of partitions of the vertex owned buffers. It applies to udf and sink vertices only.",
+							Description: "Number of partitions (buffers) of each incoming edge of the vertex. It is the default for each incoming edge, and an edge can override it with its own \"partitions\". For a Reduce vertex, or a Map or Sink vertex with ordered processing, it is also the number of replicas. It applies to udf and sink vertices only.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},

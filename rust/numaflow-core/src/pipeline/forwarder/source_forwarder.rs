@@ -247,7 +247,7 @@ where
         )))),
         source_watermark_handle.map(|handle| WatermarkFetcherState {
             watermark_handle: WatermarkHandle::Source(handle),
-            partitions: vec![0], // Source vertices always have single partition
+            partitions: std::collections::HashMap::new(), // source reports partition 0, it has no ingress edges
         }),
     );
 

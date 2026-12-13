@@ -113,6 +113,12 @@ func validatePipelineUpdate(old, new *dfv1.Pipeline) error {
 			if err := validateVertexUpdate(oldV, v); err != nil {
 				return err
 			}
+			// The partitions of a reduce vertex can come from the vertex or its incoming edges.
+			if oldV.IsReduceUDF() && v.IsReduceUDF() {
+				if o, n := old.NumOfPartitions(v.Name), new.NumOfPartitions(v.Name); o != n {
+					return fmt.Errorf("partition count is immutable for a reduce vertex, vertex name: %s, expected partition count %d, got partition count %d", v.Name, o, n)
+				}
+			}
 		}
 	}
 	// TODO - rule 3: if the structure of the pipeline is updated, the update must be valid
@@ -127,9 +133,6 @@ func validateVertexUpdate(old, new dfv1.AbstractVertex) error {
 		return fmt.Errorf("vertex type is immutable, vertex name: %s, expected type %s, got type %s", old.Name, o, n)
 	}
 	if old.GetVertexType() == dfv1.VertexTypeReduceUDF {
-		if o, n := old.GetPartitionCount(), new.GetPartitionCount(); o != n {
-			return fmt.Errorf("partition count is immutable for a reduce vertex, vertex name: %s, expected partition count %d, got partition count %d", old.Name, o, n)
-		}
 		// with both old and new vertex specs being reducer, we can safely assume that the GroupBy field is not nil
 		if o, n := old.UDF.GroupBy.Storage, new.UDF.GroupBy.Storage; !equality.Semantic.DeepEqual(o, n) {
 			return fmt.Errorf("storage is immutable for a reduce vertex, vertex name: %s, expected storage %v, got storage %v", old.Name, o, n)
