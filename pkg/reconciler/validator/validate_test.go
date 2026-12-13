@@ -85,3 +85,36 @@ func TestValidateScaleBounds(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateRateLimit(t *testing.T) {
+	tests := []struct {
+		name      string
+		rateLimit *dfv1.RateLimit
+		wantError string
+	}{
+		{name: "no rate limit"},
+		{name: "min below max", rateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](100), Min: ptr.To[uint64](10)}},
+		{name: "min equal to max", rateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](10), Min: ptr.To[uint64](10)}},
+		{name: "min omitted", rateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](10)}},
+		{
+			name:      "min above max",
+			rateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](10), Min: ptr.To[uint64](100)},
+			wantError: "rateLimit min (100) must not be greater than max (10)",
+		},
+		{
+			name:      "max omitted",
+			rateLimit: &dfv1.RateLimit{Min: ptr.To[uint64](1)},
+			wantError: "rateLimit min (1) must not be greater than max (0)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateRateLimit(tt.rateLimit)
+			if tt.wantError == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.EqualError(t, err, tt.wantError)
+		})
+	}
+}

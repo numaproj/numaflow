@@ -84,6 +84,12 @@ func ValidateMonoVertex(mvtx *dfv1.MonoVertex) error {
 		return fmt.Errorf("invalid maxUnavailable %q, it must be greater than 0", maxUvail.String())
 	}
 
+	if mvtx.Spec.Limits != nil {
+		if err := validateRateLimit(mvtx.Spec.Limits.RateLimit); err != nil {
+			return fmt.Errorf("invalid limits: %w", err)
+		}
+	}
+
 	if err := validateCronScaling(mvtx.Spec.Scale); err != nil {
 		return fmt.Errorf("invalid scale.cron: %w", err)
 	}

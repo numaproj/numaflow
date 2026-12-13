@@ -248,6 +248,20 @@ func TestValidatePipeline(t *testing.T) {
 		assert.NoError(t, err)
 	})
 
+	t.Run("rate limit with min above max is rejected", func(t *testing.T) {
+		rl := &dfv1.RateLimit{Max: ptr.To[uint64](10), Min: ptr.To[uint64](100)}
+
+		testObj := testPipeline.DeepCopy()
+		testObj.Spec.Limits = &dfv1.PipelineLimits{RateLimit: rl}
+		err := ValidatePipeline(testObj)
+		assert.ErrorContains(t, err, "invalid pipeline limits: rateLimit min (100) must not be greater than max (10)")
+
+		testObj = testPipeline.DeepCopy()
+		testObj.Spec.Vertices[1].Limits = &dfv1.VertexLimits{RateLimit: rl}
+		err = ValidatePipeline(testObj)
+		assert.ErrorContains(t, err, "rateLimit min (100) must not be greater than max (10)")
+	})
+
 	t.Run("valid cron autoscaling is accepted for source pipeline vertex", func(t *testing.T) {
 		testObj := testPipeline.DeepCopy()
 		testObj.Spec.Vertices[0].Scale.Cron = &dfv1.CronScheduling{

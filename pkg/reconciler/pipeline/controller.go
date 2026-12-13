@@ -818,17 +818,22 @@ func mergeLimits(plLimits dfv1.PipelineLimits, vLimits *dfv1.VertexLimits) dfv1.
 	if result.Concurrency == nil {
 		result.Concurrency = plLimits.Concurrency
 	}
-	if result.RateLimit != nil && result.RateLimit.Max == nil {
-		result.RateLimit.Max = plLimits.RateLimit.Max
-	}
-	if result.RateLimit != nil && result.RateLimit.Min == nil {
-		result.RateLimit.Min = plLimits.RateLimit.Min
-	}
-	if result.RateLimit != nil && result.RateLimit.RampUpDuration == nil {
-		result.RateLimit.RampUpDuration = plLimits.RateLimit.RampUpDuration
-	}
-	if result.RateLimit != nil && result.RateLimit.RateLimiterStore == nil {
-		result.RateLimit.RateLimiterStore = plLimits.RateLimit.RateLimiterStore
+	// Fill the fields not set on the vertex rate limit from the pipeline rate limit, if any.
+	// Copy it first so that the vertex spec in the pipeline is not changed.
+	if result.RateLimit != nil && plLimits.RateLimit != nil {
+		result.RateLimit = result.RateLimit.DeepCopy()
+		if result.RateLimit.Max == nil {
+			result.RateLimit.Max = plLimits.RateLimit.Max
+		}
+		if result.RateLimit.Min == nil {
+			result.RateLimit.Min = plLimits.RateLimit.Min
+		}
+		if result.RateLimit.RampUpDuration == nil {
+			result.RateLimit.RampUpDuration = plLimits.RateLimit.RampUpDuration
+		}
+		if result.RateLimit.RateLimiterStore == nil {
+			result.RateLimit.RateLimiterStore = plLimits.RateLimit.RateLimiterStore
+		}
 	}
 	return result
 }
