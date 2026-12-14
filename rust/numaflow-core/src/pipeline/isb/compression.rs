@@ -48,21 +48,27 @@ pub(super) fn compress(compression_type: CompressionType, data: &[u8]) -> Result
             })
         }
         CompressionType::LZ4 => {
-            use lz4::EncoderBuilder;
+            use lz4rip::frame::{FrameEncoder, FrameInfo};
             use std::io::Write;
 
-            let mut encoder = EncoderBuilder::new().build(Vec::new()).map_err(|e| {
-                Error::ISB(ISBError::Encode(format!(
-                    "Failed to create lz4 encoder: {e:?}"
-                )))
-            })?;
+            // Block and content checksums, as the C lz4 crate's `EncoderBuilder`
+            // defaults. The block size follows the message size (64 KiB up to 4 MiB),
+            // so most messages are one independent block.
+            let frame_info = FrameInfo::new()
+                .block_checksums(true)
+                .content_checksum(true);
+            let mut encoder = FrameEncoder::with_frame_info(frame_info, Vec::new())
+                .profile(lz4rip::Profile::Standard);
             encoder.write_all(data).map_err(|e| {
                 Error::ISB(ISBError::Encode(format!(
                     "Failed to compress message with lz4: {e}"
                 )))
             })?;
-            let (compressed_data, _) = encoder.finish();
-            Ok(compressed_data)
+            encoder.finish().map_err(|e| {
+                Error::ISB(ISBError::Encode(format!(
+                    "Failed to finish lz4 compression: {e}"
+                )))
+            })
         }
         CompressionType::None => Ok(data.to_vec()),
     }
@@ -99,11 +105,7 @@ pub(super) fn decompress(compression_type: CompressionType, data: &[u8]) -> Resu
             Ok(decompressed)
         }
         CompressionType::LZ4 => {
-            let mut decoder: lz4::Decoder<&[u8]> = lz4::Decoder::new(data).map_err(|e| {
-                Error::ISB(ISBError::Decode(format!(
-                    "Failed to create lz4 decoder: {e:?}"
-                )))
-            })?;
+            let mut decoder = lz4rip::frame::FrameDecoder::new(data);
             let mut decompressed = vec![];
             decoder.read_to_end(&mut decompressed).map_err(|e| {
                 Error::ISB(ISBError::Decode(format!(
@@ -155,6 +157,26 @@ mod tests {
 
         let decompressed = decompress(CompressionType::LZ4, &compressed).unwrap();
         assert_eq!(decompressed, test_data.to_vec());
+    }
+
+    #[test]
+    fn test_decompress_lz4_frame_from_c_lz4() {
+        // Written by the C lz4 crate 1.28.1 with `EncoderBuilder` defaults (linked
+        // blocks, block and content checksums), as earlier numaflow versions did.
+        let frame = [
+            0x04, 0x22, 0x4d, 0x18, 0x54, 0x40, 0xae, 0x36, 0x00, 0x00, 0x00, 0xef, 0x48, 0x65,
+            0x6c, 0x6c, 0x6f, 0x2c, 0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x21, 0x20, 0x0e, 0x00,
+            0x09, 0xf0, 0x13, 0x57, 0x72, 0x69, 0x74, 0x74, 0x65, 0x6e, 0x20, 0x62, 0x79, 0x20,
+            0x74, 0x68, 0x65, 0x20, 0x43, 0x20, 0x6c, 0x7a, 0x34, 0x20, 0x63, 0x72, 0x61, 0x74,
+            0x65, 0x20, 0x31, 0x2e, 0x32, 0x38, 0x2e, 0x31, 0x2e, 0xc5, 0x90, 0x20, 0x8f, 0x00,
+            0x00, 0x00, 0x00, 0x6a, 0xee, 0x29, 0xee,
+        ];
+
+        let decompressed = decompress(CompressionType::LZ4, &frame).unwrap();
+        assert_eq!(
+            decompressed,
+            b"Hello, World! Hello, World! Hello, World! Written by the C lz4 crate 1.28.1."
+        );
     }
 
     #[test]
