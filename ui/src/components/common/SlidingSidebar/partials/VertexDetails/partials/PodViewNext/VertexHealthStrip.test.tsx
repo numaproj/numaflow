@@ -15,7 +15,8 @@ const cards: HealthCard[] = [
       { name: "read (incl. wait)", value: "12 ms" },
       { name: "sink", value: "3.10 s" },
     ],
-    stagesNote: "Most of the batch time is waiting up to 1s for a batch to fill, not processing.",
+    stagesNote:
+      "Read time is most of the batch — this may include waiting up to 1s for a batch to fill, or a slow source.",
     inspect: { kind: "metrics", metric: "monovtx_processing_time_bucket" },
   },
   {

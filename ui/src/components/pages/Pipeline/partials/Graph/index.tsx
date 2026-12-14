@@ -878,6 +878,7 @@ export default function Graph(props: GraphProps) {
             pipelineId,
             vertexId: node.id,
             vertexSpecs: node?.data?.nodeInfo,
+            pipelineSpec: data?.pipeline?.spec,
             vertexMetrics: node?.data?.vertexMetrics?.podMetrics?.data,
             buffers: node?.data?.buffers,
             type: node?.data?.type,
@@ -891,7 +892,15 @@ export default function Graph(props: GraphProps) {
         setSidebarProps(updated);
       }
     },
-    [namespaceId, pipelineId, sideNodes, setSidebarProps, sidebarProps, refresh]
+    [
+      namespaceId,
+      pipelineId,
+      sideNodes,
+      setSidebarProps,
+      sidebarProps,
+      refresh,
+      data?.pipeline?.spec,
+    ]
   );
 
   const handleNodeClick = useCallback(

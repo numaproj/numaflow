@@ -335,7 +335,7 @@ describe("buildVertexHealth", () => {
     );
     expect(latency.detail).toBe("slowest stage: sink P99 1.9 ms");
     expect(latency.stagesNote).toBe(
-      "Most of the batch time is waiting up to the read timeout for a batch to fill, not processing."
+      "Read time is most of the batch — this may include waiting up to the read timeout for a batch to fill, or a slow source."
     );
   });
 
@@ -346,7 +346,7 @@ describe("buildVertexHealth", () => {
     );
     expect(latency.detail).toBe("Processing time per batch, including waiting for a batch to fill");
     expect(latency.stagesNote).toBe(
-      "Most of the batch time is waiting up to 1s for a batch to fill, not processing."
+      "Read time is most of the batch — this may include waiting up to 1s for a batch to fill, or a slow source."
     );
   });
 

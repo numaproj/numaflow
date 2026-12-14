@@ -474,7 +474,7 @@ function latencyCard(input: VertexHealthInput): HealthCard {
     // not summed: percentiles do not add, and some stages are timed per message, others per batch.
     stagesNote:
       readStage && readStage.micros >= current / 2
-        ? `Most of the batch time is waiting up to ${input.readTimeout ?? "the read timeout"} for a batch to fill, not processing.`
+        ? `Read time is most of the batch — this may include waiting up to ${input.readTimeout ?? "the read timeout"} for a batch to fill, or a slow source.`
         : undefined,
     inspect,
   };
