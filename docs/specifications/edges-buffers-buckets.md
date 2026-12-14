@@ -54,9 +54,9 @@ An edge carries its data in its own set of [buffers](#buffers), and its watermar
 
 ## Buffer
 
-`Buffer` is `InterStepBuffer` behind the [edges](#edges), the FIFO queue that carries messages across one edge. 
+`Buffer` is `InterStepBuffer` behind the [edges](#edges), a FIFO queue that carries messages across one edge. Each buffer is backed by a stream in the ISB.
 
-Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffers. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
+Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffers, one per [partition](#partition): an edge with a single partition has one buffer, and a multi-partitioned edge has one buffer per partition. The `from` vertex writes to them and the `to` vertex reads from them. For a vertex, the buffers of its outgoing edges are its to buffers and the buffers of its incoming edges are its from buffers.
 
 - A Source vertex has no from buffers and one set of to buffers for each outgoing edge.
 - A Sink vertex has no to buffers.
@@ -64,15 +64,24 @@ Buffers are owned by the edge. Each edge `from` -> `to` has its own set of buffe
 - A vertex with several incoming edges (a join) reads one set of buffers per incoming edge. Data from different upstream vertices never shares a buffer, so each upstream vertex gets its own back-pressure. For example, a full `x` -> `z` buffer does not block `y` -> `z`.
 
 ### JetStream
-With the JetStream ISB Service, each [partition](#partitions) in a buffer is JetStream's Stream.
+With the JetStream ISB Service, each buffer is a JetStream stream.
 
 ## Partition
 
-A [buffer](#buffer) on an edge can have more than one partition. An edge with `N` partitions has `N` buffers, indexed `0` to `N-1`.
+An edge can have more than one partition. An edge with `N` partitions has `N` [buffers](#buffer), indexed `0` to `N-1`. The partition index of a buffer is its index on the edge.
 
-`N` is the `partitions` count of the `to` vertex. It defaults to 1, and it is always 1 when the `to` vertex is a non-keyed Reduce.
+`N` is the `partitions` of the edge if set. Otherwise it is the `partitions` of the `to` vertex, which defaults to 1. It is always 1 when the `to` vertex is a non-keyed Reduce.
 
-A vertex reads the sum of the partitions of its incoming edges. Today every incoming edge takes the `to` vertex's `partitions`, so a vertex with `partitions: 3` and two incoming edges reads 3 + 3 = 6 buffers. Buffers are owned by the edge, so a per-edge partition count can be added later for Map and Sink. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge.
+```yaml
+edges:
+  - from: x
+    to: z
+    partitions: 2 # overrides the partitions of z for this edge
+  - from: y
+    to: z         # uses the partitions of z
+```
+
+A vertex reads the sum of the partitions of its incoming edges, so a Map vertex `z` with `partitions: 3` joining `x` (with `partitions: 2` on the edge) and `y` reads 2 + 3 = 5 buffers. A Reduce, or a Map or Sink with ordered processing, needs the same count on every incoming edge, because a key must land on the same partition index on each edge. The validation rejects a pipeline where they differ.
 
 **Writing.** The writer picks a partition for each message by hashing:
 

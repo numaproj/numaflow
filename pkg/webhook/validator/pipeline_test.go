@@ -17,6 +17,8 @@ limitations under the License.
 package validator
 
 import (
+	"k8s.io/utils/ptr"
+
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -102,6 +104,21 @@ func TestValidatePipelineUpdate(t *testing.T) {
 		pipeline.Spec.Vertices[2].Partitions = &oldPartitionCount
 		newPipeline.Spec.Vertices[2].Partitions = &newPartitionCount
 		v := NewPipelineValidator(&fk, pipeline, newPipeline)
+		r := v.ValidateUpdate(contextWithLogger(t))
+		assert.False(t, r.Allowed)
+		assert.Contains(t, r.Result.Message, "partition count is immutable for a reduce vertex")
+	})
+
+	t.Run("test should not change the edge partitions of a reduce vertex", func(t *testing.T) {
+		oldPipeline := pipeline.DeepCopy()
+		oldPipeline.Spec.Vertices[2].Partitions = nil
+		newPipeline := oldPipeline.DeepCopy()
+		for i := range newPipeline.Spec.Edges {
+			if newPipeline.Spec.Edges[i].To == newPipeline.Spec.Vertices[2].Name {
+				newPipeline.Spec.Edges[i].Partitions = ptr.To[int32](2)
+			}
+		}
+		v := NewPipelineValidator(&fk, oldPipeline, newPipeline)
 		r := v.ValidateUpdate(contextWithLogger(t))
 		assert.False(t, r.Allowed)
 		assert.Contains(t, r.Result.Message, "partition count is immutable for a reduce vertex")

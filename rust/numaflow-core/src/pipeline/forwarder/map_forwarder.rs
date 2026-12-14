@@ -527,7 +527,6 @@ mod tests {
                     wip_ack_interval: Duration::from_secs(1),
                     ..Default::default()
                 },
-                partitions: 0,
             }],
             vertex_config: VertexConfig::Map(MapVtxConfig {
                 concurrency: 10,

@@ -90,9 +90,7 @@ func NewHTTPWatermarkFetcher(ctx context.Context, pipeline *v1alpha1.Pipeline, e
 	}
 
 	// Initialize cache with -1 values
-	toVertex := pipeline.GetVertex(edge.To)
-	if toVertex != nil {
-		partitionCount := toVertex.GetPartitionCount()
+	if partitionCount := pipeline.GetEdgePartitionCount(edge); partitionCount > 0 {
 		for i := 0; i < partitionCount; i++ {
 			fetcher.watermarkCache[i] = -1
 		}
@@ -112,7 +110,7 @@ func (h *HTTPWatermarkFetcher) GetWatermarks() ([]*wrapperspb.Int64Value, error)
 		return nil, fmt.Errorf("vertex %s not found", h.edge.To)
 	}
 
-	partitionCount := toVertex.GetPartitionCount()
+	partitionCount := h.pipeline.GetEdgePartitionCount(h.edge)
 	return h.getCachedWatermarks(partitionCount), nil
 }
 
@@ -140,7 +138,7 @@ func (h *HTTPWatermarkFetcher) fetchAndUpdateCache() {
 		return
 	}
 
-	partitionCount := toVertex.GetPartitionCount()
+	partitionCount := h.pipeline.GetEdgePartitionCount(h.edge)
 	isReduce := toVertex.IsReduceUDF()
 	// Check if ordered processing is enabled for the target vertex
 	// When ordered processing is enabled, each pod handles a specific partition (1:1 mapping like reduce)

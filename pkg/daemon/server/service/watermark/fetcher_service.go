@@ -66,8 +66,7 @@ func (s *HTTPWatermarkService) GetPipelineWatermarks(ctx context.Context, _reque
 		watermarkArr := make([]*daemon.EdgeWatermark, len(s.fetchers))
 		i := 0
 		for edgeName, fetcher := range s.fetchers {
-			toVertex := s.pipeline.GetVertex(fetcher.edge.To)
-			partitionCount := toVertex.GetPartitionCount()
+			partitionCount := s.pipeline.GetEdgePartitionCount(fetcher.edge)
 
 			watermarks := make([]*wrapperspb.Int64Value, partitionCount)
 			for idx := range watermarks {

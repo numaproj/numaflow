@@ -978,7 +978,6 @@ mod tests {
                     wip_ack_interval: Duration::from_secs(1),
                     ..Default::default()
                 },
-                partitions: 0,
             }],
             vertex_type: VertexType::Sink,
             vertex_config: VertexConfig::Sink(Box::new(SinkVtxConfig {

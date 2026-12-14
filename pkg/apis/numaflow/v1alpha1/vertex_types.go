@@ -504,7 +504,7 @@ func (v Vertex) GetToBuffers() []string {
 		return r
 	}
 	for _, vt := range v.Spec.ToEdges {
-		r = append(r, GenerateBufferNames(v.Namespace, v.Spec.PipelineName, v.Spec.Name, vt.To, vt.GetToVertexPartitionCount())...)
+		r = append(r, GenerateBufferNames(v.Namespace, v.Spec.PipelineName, v.Spec.Name, vt.To, vt.GetPartitionCount())...)
 	}
 	return r
 }
@@ -612,7 +612,9 @@ type AbstractVertex struct {
 	// List of customized sidecar containers belonging to the pod.
 	// +optional
 	Sidecars []corev1.Container `json:"sidecars,omitempty" protobuf:"bytes,12,rep,name=sidecars"`
-	// Number of partitions of the buffers on each incoming edge of the vertex.
+	// Number of partitions (buffers) of each incoming edge of the vertex. It is the default for
+	// each incoming edge, and an edge can override it with its own "partitions". For a Reduce vertex,
+	// or a Map or Sink vertex with ordered processing, it is also the number of replicas.
 	// It applies to udf and sink vertices only.
 	// +optional
 	Partitions *int32 `json:"partitions,omitempty" protobuf:"bytes,13,opt,name=partitions"`
@@ -735,7 +737,7 @@ func (vs VertexSpec) GetFromBufferNames(namespace, pipeline string) []string {
 		return r
 	}
 	for _, e := range vs.FromEdges {
-		r = append(r, GenerateBufferNames(namespace, pipeline, e.From, vs.Name, e.GetToVertexPartitionCount())...)
+		r = append(r, GenerateBufferNames(namespace, pipeline, e.From, vs.Name, e.GetPartitionCount())...)
 	}
 	return r
 }

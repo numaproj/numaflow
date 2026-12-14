@@ -44,6 +44,8 @@ When ordered processing is enabled for a Map or Sink vertex:
 - Autoscaling is disabled for that vertex - you must not set `scale.min` or `scale.max`.
 - Messages are routed to partitions by hashing their keys, ensuring all messages with the same key go to the same pod,
   preserving their arrival order.
+- All the incoming edges of the vertex must have the same partition count. If an edge sets its own
+  [`partitions`](multi-partition.md#edge-partitions), it must match the other edges and the `partitions` of the vertex.
 
 
 ## Pipeline Specification
