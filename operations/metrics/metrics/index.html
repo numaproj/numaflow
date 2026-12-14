@@ -6828,6 +6828,12 @@
 <td><code>buffer=&lt;buffer-name&gt;</code></td>
 <td>Processing times of ISB nack operations, in microseconds</td>
 </tr>
+<tr>
+<td><code>isb_ack_retry_timeout_total</code></td>
+<td>Counter</td>
+<td><code>buffer=&lt;buffer-name&gt;</code>, <code>reason=&lt;ack\|nack&gt;</code></td>
+<td>Total number of acks/nacks given up after retrying past the ISB's ack wait; the ISB redelivers the message</td>
+</tr>
 </tbody>
 </table>
 <h2 id="isb-metrics-nats-jetstream">ISB Metrics (NATS JetStream)<a class="headerlink" href="#isb-metrics-nats-jetstream" title="Permanent link">&para;</a></h2>
