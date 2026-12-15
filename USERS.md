@@ -14,3 +14,4 @@ Please add your company name and initial use case (optional) below.
 10. [Seekr](https://www.seekr.com/) Numaflow coordinates multiple ML pipelines to rate and extract information from the pipeline input.
 11. [Starboard Maritime Intelligence](https://www.starboardintelligence.com/) - High-throughput data pipelines for processing live telemetry and sensor data with real-time enrichment and validation.
 12. [Valegachain Analytics](https://www.valegachain.com/) Numaflow is used to extract, transform, and load cryptocurrency blocks and mempool transactions in data lakes, as well as for activity alerts.
+13. [Mailchimp](https://mailchimp.com/) Numaflow provides a GUI for a dozen teams to manage their work spread over a hundred queues.
