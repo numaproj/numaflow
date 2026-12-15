@@ -459,10 +459,10 @@ function latencyCard(input: VertexHealthInput): HealthCard {
   const readDominates = readStage !== undefined && readStage.micros >= current / 2;
   const readNote = `Read time is most of the batch — this may include waiting up to ${input.readTimeout ?? "the read timeout"} for a batch to fill, or a slow source.`;
   const detail = [
-    slowest
-      ? `slowest stage: ${slowest.name} P99 ${formatMicros(slowest.micros)}`
-      : readDominates
-        ? readNote
+    readDominates
+      ? readNote
+      : slowest
+        ? `slowest stage: ${slowest.name} P99 ${formatMicros(slowest.micros)}`
         : "Processing time per batch",
     formatTrend(trend, "vs 30m avg"),
   ]
