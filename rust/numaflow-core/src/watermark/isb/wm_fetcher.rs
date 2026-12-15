@@ -110,14 +110,20 @@ impl ISBWatermarkFetcher {
             processor_manager.delete_processor(&name);
         }
 
-        // if the epoch is not i64::MAX, update the last processed watermark for this edge and partition
+        // if the epoch is not i64::MAX, update the last processed watermark for this edge and partition.
+        // An epoch of -1 means the offset is older than every entry in the timeline (the reader is far
+        // behind the head). Keep the last known watermark in that case instead of regressing to -1; it
+        // is still a lower bound of the true watermark at this offset.
         if epoch != i64::MAX {
-            *self
+            let last = self
                 .last_processed_wm
                 .get_mut(from_vertex)
                 .unwrap_or_else(|| panic!("invalid vertex {from_vertex}"))
                 .get_mut(&partition_idx)
-                .expect("should have partition index") = epoch;
+                .expect("should have partition index");
+            if epoch != -1 || *last == -1 {
+                *last = epoch;
+            }
         }
 
         // the watermark is the smallest last processed watermark across all edges and partitions.
@@ -398,6 +404,69 @@ mod tests {
         // Invoke fetch_watermark and verify the result
         let watermark = fetcher.fetch_watermark("from_vtx", 2, 0);
         assert_eq!(watermark.timestamp_millis(), 100);
+    }
+
+    #[tokio::test]
+    async fn test_fetch_watermark_keeps_last_known_when_offset_falls_off_timeline() {
+        let processor_name = Bytes::from("processor1");
+        let mut processor = Processor::new(processor_name.clone(), Status::Active, &[0], 0);
+        let mut timeline = OffsetTimeline::new(10);
+        // fill the timeline so the default entries are trimmed; it covers offsets 100..=109
+        for i in 0..10 {
+            timeline.put(WMB {
+                watermark: 1000 + i * 100,
+                offset: 100 + i,
+                idle: false,
+                partition: 0,
+                processor_count: None,
+            });
+        }
+        processor.timelines.insert(0, timeline);
+
+        let mut processors = HashMap::new();
+        processors.insert(processor_name, processor);
+        let mut processor_managers = HashMap::new();
+        processor_managers.insert(
+            "from_vtx",
+            ProcessorManager {
+                processors: Arc::new(RwLock::new(processors)),
+                handles: vec![],
+            },
+        );
+        let bucket_config = BucketConfig {
+            vertex: "from_vtx",
+            ot_bucket: "ot_bucket",
+            partitions: vec![0],
+            delay: None,
+        };
+        let mut fetcher = ISBWatermarkFetcher::new(processor_managers, &[bucket_config])
+            .await
+            .unwrap();
+
+        // an offset older than every entry with nothing known yet stays -1
+        assert_eq!(
+            fetcher
+                .fetch_watermark("from_vtx", 50, 0)
+                .timestamp_millis(),
+            -1
+        );
+
+        // offset 105 is covered: the nearest entry below it is offset 104
+        assert_eq!(
+            fetcher
+                .fetch_watermark("from_vtx", 105, 0)
+                .timestamp_millis(),
+            1400
+        );
+
+        // an offset older than the timeline keeps the last known watermark instead of -1
+        assert_eq!(
+            fetcher
+                .fetch_watermark("from_vtx", 50, 0)
+                .timestamp_millis(),
+            1400
+        );
+        assert_eq!(fetcher.last_processed_watermark("from_vtx", 0), 1400);
     }
 
     #[tokio::test]
