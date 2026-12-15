@@ -169,6 +169,14 @@
  * sbbuilds
  * will-flemmer
 
+## v1.8.5 (2026-12-15)
+
+ * [93a52deac](https://github.com/numaproj/numaflow/commit/93a52deac357c86d0e6ec7ef0e22345281990ffc) Update manifests to v1.8.5
+
+### Contributors
+
+ * Vaibhav Tiwari
+
 ## v1.8.4 (2026-09-10)
 
  * [85dbc9516](https://github.com/numaproj/numaflow/commit/85dbc9516a1a2f316f7b8dce63e0580c3fe595df) Update manifests to v1.8.4
