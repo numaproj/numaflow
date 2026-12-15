@@ -178,6 +178,7 @@ const ISB_READ_TIME: &str = "read_time";
 const ISB_WRITE_TIME: &str = "write_time";
 const ISB_ACK_TIME: &str = "ack_time";
 const ISB_NACK_TIME: &str = "nack_time";
+const ISB_ACK_RETRY_TIMEOUT_TOTAL: &str = "ack_retry_timeout";
 
 // jetstream isb processing times
 const JETSTREAM_ISB_READ_TIME_TOTAL: &str = "read_time_total";
@@ -785,6 +786,7 @@ pub(crate) struct ISBMetrics {
     pub(crate) write_time_total: Family<Vec<(String, String)>, Histogram>,
     pub(crate) ack_time_total: Family<Vec<(String, String)>, Histogram>,
     pub(crate) nack_time_total: Family<Vec<(String, String)>, Histogram>,
+    pub(crate) ack_retry_timeout_total: Family<Vec<(String, String)>, Counter>,
 }
 
 impl ISBMetrics {
@@ -801,6 +803,7 @@ impl ISBMetrics {
             write_time_total: histogram(),
             ack_time_total: histogram(),
             nack_time_total: histogram(),
+            ack_retry_timeout_total: Family::<Vec<(String, String)>, Counter>::default(),
         }
     }
 }
@@ -1420,6 +1423,11 @@ impl PipelineMetrics {
             ISB_NACK_TIME,
             "Processing times of ISB nack operations (100 microseconds to 2 minutes)",
             metrics.isb.nack_time_total.clone(),
+        );
+        isb_registry.register(
+            ISB_ACK_RETRY_TIMEOUT_TOTAL,
+            "Total number of acks/nacks given up on because retries ran past the ISB's ack wait",
+            metrics.isb.ack_retry_timeout_total.clone(),
         );
     }
 
