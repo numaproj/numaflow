@@ -30,8 +30,8 @@ endif
 
 DOCKER_PUSH?=false
 IMAGE_NAMESPACE?=quay.io/numaproj
-VERSION?=v1.8.4
-BASE_VERSION:=v1.8.4
+VERSION?=v1.8.5
+BASE_VERSION:=v1.8.5
 
 override LDFLAGS += \
   -X ${PACKAGE}.version=${VERSION} \
