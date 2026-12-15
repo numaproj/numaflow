@@ -272,7 +272,7 @@ impl AlignedWindowConfig {
     /// Default max watermark skew between the incoming edges of a reduce join. No window can close
     /// before the slowest edge passes its end, so reading more than a window length ahead only
     /// grows the window state.
-    pub(crate) fn join_max_skew(&self) -> Duration {
+    pub(crate) fn max_watermark_skew(&self) -> Duration {
         match &self.window_type {
             AlignedWindowType::Fixed(fixed) => fixed.length,
             AlignedWindowType::Sliding(sliding) => sliding.length,
@@ -283,7 +283,7 @@ impl AlignedWindowConfig {
 impl UnalignedWindowConfig {
     /// Default max watermark skew between the incoming edges of a reduce join. A session or an
     /// accumulator is bounded in time only by its timeout.
-    pub(crate) fn join_max_skew(&self) -> Duration {
+    pub(crate) fn max_watermark_skew(&self) -> Duration {
         match &self.window_type {
             UnalignedWindowType::Accumulator(accumulator) => accumulator.timeout,
             UnalignedWindowType::Session(session) => session.timeout,
@@ -297,7 +297,7 @@ impl UnalignedWindowConfig {
 /// With a skew, the reader fetches only the edges whose watermark is within the skew of the
 /// lowest one, so a fast edge cannot run far ahead of a slow one. `default_skew` is the window
 /// length (or timeout), and [ENV_REDUCE_JOIN_MAX_SKEW_MS] overrides it.
-pub(crate) fn reduce_join_max_skew(
+pub(crate) fn reduce_max_watermark_skew(
     num_edges: usize,
     default_skew: Duration,
     env: impl Fn(&str) -> Option<String>,
@@ -1028,7 +1028,7 @@ mod tests {
     }
 
     #[test]
-    fn test_window_join_max_skew() {
+    fn test_window_max_watermark_skew() {
         let fixed = AlignedWindowConfig {
             window_type: AlignedWindowType::Fixed(FixedWindowConfig {
                 length: Duration::from_secs(60),
@@ -1037,7 +1037,7 @@ mod tests {
             allowed_lateness: Duration::ZERO,
             is_keyed: true,
         };
-        assert_eq!(fixed.join_max_skew(), Duration::from_secs(60));
+        assert_eq!(fixed.max_watermark_skew(), Duration::from_secs(60));
 
         let sliding = AlignedWindowConfig {
             window_type: AlignedWindowType::Sliding(SlidingWindowConfig {
@@ -1048,7 +1048,7 @@ mod tests {
             allowed_lateness: Duration::ZERO,
             is_keyed: true,
         };
-        assert_eq!(sliding.join_max_skew(), Duration::from_secs(60));
+        assert_eq!(sliding.max_watermark_skew(), Duration::from_secs(60));
 
         let session = UnalignedWindowConfig {
             window_type: UnalignedWindowType::Session(SessionWindowConfig {
@@ -1057,7 +1057,7 @@ mod tests {
             allowed_lateness: Duration::ZERO,
             is_keyed: true,
         };
-        assert_eq!(session.join_max_skew(), Duration::from_secs(30));
+        assert_eq!(session.max_watermark_skew(), Duration::from_secs(30));
 
         let accumulator = UnalignedWindowConfig {
             window_type: UnalignedWindowType::Accumulator(AccumulatorWindowConfig {
@@ -1066,11 +1066,11 @@ mod tests {
             allowed_lateness: Duration::ZERO,
             is_keyed: true,
         };
-        assert_eq!(accumulator.join_max_skew(), Duration::from_secs(45));
+        assert_eq!(accumulator.max_watermark_skew(), Duration::from_secs(45));
     }
 
     #[test]
-    fn test_reduce_join_max_skew() {
+    fn test_reduce_max_watermark_skew() {
         let window = Duration::from_secs(60);
         let no_env = |_: &str| None;
         let env = |pairs: &'static [(&'static str, &'static str)]| {
@@ -1083,25 +1083,27 @@ mod tests {
         };
 
         // a single edge is not a join
-        assert_eq!(reduce_join_max_skew(1, window, no_env).unwrap(), None);
+        assert_eq!(reduce_max_watermark_skew(1, window, no_env).unwrap(), None);
         // on by default for a join, with the window as the skew
         assert_eq!(
-            reduce_join_max_skew(2, window, no_env).unwrap(),
+            reduce_max_watermark_skew(2, window, no_env).unwrap(),
             Some(window)
         );
         // overridden
         assert_eq!(
-            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "5000")])).unwrap(),
+            reduce_max_watermark_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "5000")]))
+                .unwrap(),
             Some(Duration::from_secs(5))
         );
         // 0 means only the lowest edges are read
         assert_eq!(
-            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "0")])).unwrap(),
+            reduce_max_watermark_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "0")]))
+                .unwrap(),
             Some(Duration::ZERO)
         );
         // turned off
         assert_eq!(
-            reduce_join_max_skew(
+            reduce_max_watermark_skew(
                 2,
                 window,
                 env(&[
@@ -1113,15 +1115,18 @@ mod tests {
             None
         );
         assert_eq!(
-            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_LWF_ENABLED, "true")])).unwrap(),
+            reduce_max_watermark_skew(2, window, env(&[(ENV_REDUCE_JOIN_LWF_ENABLED, "true")]))
+                .unwrap(),
             Some(window)
         );
         // invalid values are rejected
         assert!(
-            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "10s")])).is_err()
+            reduce_max_watermark_skew(2, window, env(&[(ENV_REDUCE_JOIN_MAX_SKEW_MS, "10s")]))
+                .is_err()
         );
         assert!(
-            reduce_join_max_skew(2, window, env(&[(ENV_REDUCE_JOIN_LWF_ENABLED, "no")])).is_err()
+            reduce_max_watermark_skew(2, window, env(&[(ENV_REDUCE_JOIN_LWF_ENABLED, "no")]))
+                .is_err()
         );
     }
 }

@@ -34,8 +34,6 @@ The max skew defaults to the window `length` for fixed and sliding windows, and 
             fixed:
               length: 60s
 ```
-
-The `forwarder_read_deferred_total` metric counts the reads of a buffer skipped because its edge was ahead.
 - [Join on Sink Vertex](https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-sink.yaml)
 - [Cycle to Self](https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-self.yaml)
 - [Cycle to Previous](https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-prev.yaml)
