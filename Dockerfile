@@ -25,7 +25,9 @@ RUN chmod +x /bin/entrypoint
 FROM lukemathwalker/cargo-chef:latest-rust-1.95 AS chef
 ARG TARGETPLATFORM
 WORKDIR /numaflow
-RUN apt-get update && apt-get install -y protobuf-compiler cmake clang
+RUN apt-get update && apt-get install -y protobuf-compiler cmake clang libssl-dev pkg-config
+# Link the system OpenSSL statically; it is built with thread support
+ENV OPENSSL_STATIC=1
 
 FROM chef AS planner
 COPY ./rust/ .
