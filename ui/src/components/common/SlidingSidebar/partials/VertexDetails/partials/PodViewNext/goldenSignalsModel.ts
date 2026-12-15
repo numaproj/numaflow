@@ -455,10 +455,15 @@ function latencyCard(input: VertexHealthInput): HealthCard {
   const trend = trendVsAverage(p99);
   const tone: SignalTone =
     trend !== undefined && trend > 1 ? "critical" : trend !== undefined && trend > 0.25 ? "warn" : "ok";
+  // Read and batch timers start at the same instant, so comparing them is valid.
+  const readDominates = readStage !== undefined && readStage.micros >= current / 2;
+  const readNote = `Read time is most of the batch — this may include waiting up to ${input.readTimeout ?? "the read timeout"} for a batch to fill, or a slow source.`;
   const detail = [
     slowest
       ? `slowest stage: ${slowest.name} P99 ${formatMicros(slowest.micros)}`
-      : "Processing time per batch, including waiting for a batch to fill",
+      : readDominates
+        ? readNote
+        : "Processing time per batch",
     formatTrend(trend, "vs 30m avg"),
   ]
     .filter(Boolean)
@@ -470,12 +475,9 @@ function latencyCard(input: VertexHealthInput): HealthCard {
     tone,
     sparkline: toSparkline(p99),
     stages: stages.map((stage) => ({ name: stage.name, value: formatMicros(stage.micros) })),
-    // Read and batch timers start at the same instant, so comparing them is valid. Stage P99s are
-    // not summed: percentiles do not add, and some stages are timed per message, others per batch.
-    stagesNote:
-      readStage && readStage.micros >= current / 2
-        ? `Read time is most of the batch — this may include waiting up to ${input.readTimeout ?? "the read timeout"} for a batch to fill, or a slow source.`
-        : undefined,
+    // Stage P99s are not summed: percentiles do not add, and some stages are timed per message,
+    // others per batch.
+    stagesNote: readDominates ? readNote : undefined,
     inspect,
   };
 }

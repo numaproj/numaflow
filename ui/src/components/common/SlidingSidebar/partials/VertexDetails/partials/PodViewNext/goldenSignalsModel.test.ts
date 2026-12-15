@@ -344,10 +344,10 @@ describe("buildVertexHealth", () => {
       buildVertexHealth(input({ readTimeout: "1s", series: { p99: [1_004_000], stageRead: [1_001_000] } })),
       "latency"
     );
-    expect(latency.detail).toBe("Processing time per batch, including waiting for a batch to fill");
-    expect(latency.stagesNote).toBe(
-      "Read time is most of the batch — this may include waiting up to 1s for a batch to fill, or a slow source."
-    );
+    const note =
+      "Read time is most of the batch — this may include waiting up to 1s for a batch to fill, or a slow source.";
+    expect(latency.detail).toBe(note);
+    expect(latency.stagesNote).toBe(note);
   });
 
   it("omits the wait note when read is a small part of the batch time", () => {
@@ -356,6 +356,14 @@ describe("buildVertexHealth", () => {
       "latency"
     );
     expect(latency.stagesNote).toBeUndefined();
+  });
+
+  it("does not mention waiting in the detail when read is a small part of the batch time", () => {
+    const latency = card(
+      buildVertexHealth(input({ series: { p99: [4_290_000], stageRead: [600] } })),
+      "latency"
+    );
+    expect(latency.detail).toBe("Processing time per batch");
   });
 
   it("applies latency trend thresholds", () => {
