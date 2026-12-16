@@ -267,7 +267,7 @@ mod tests {
     async fn test_forwarder() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the source
@@ -314,7 +314,7 @@ mod tests {
     async fn test_transformer_flatmap_operation() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the source
@@ -396,7 +396,7 @@ mod tests {
     async fn test_map_operation() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the source
@@ -412,7 +412,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_mapper(
             Cat,
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -443,7 +442,7 @@ mod tests {
     async fn test_batch_map_operation() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the source
@@ -459,7 +458,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_batch_mapper(
             Cat,
-            tracker,
             MapMode::Batch,
             batch_size,
             Duration::from_secs(10),
@@ -490,7 +488,7 @@ mod tests {
     async fn test_flatmap_stream_operation() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the source
@@ -506,7 +504,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_map_streamer(
             Cat,
-            tracker,
             MapMode::Stream,
             batch_size,
             Duration::from_secs(10),
@@ -537,7 +534,7 @@ mod tests {
     async fn test_source_transformer_map_operation() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the source
@@ -553,7 +550,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_mapper(
             Cat,
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -611,7 +607,7 @@ mod tests {
     #[tokio::test]
     async fn test_source_transformer_fanout_with_map() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
         let source_count: usize = 100;
         let expected_sink_count = source_count * FAN_OUT_SIZE;
@@ -627,7 +623,6 @@ mod tests {
 
         let mapper_handle = MapperTestHandle::create_mapper(
             Cat,
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -681,7 +676,7 @@ mod tests {
     #[tokio::test]
     async fn test_source_transformer_fanout_with_map_fanout() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
         let source_count: usize = 100;
         let expected_sink_count = source_count * FAN_OUT_SIZE * FAN_OUT_SIZE;
@@ -697,7 +692,6 @@ mod tests {
 
         let mapper_handle = MapperTestHandle::create_mapper(
             FanOutCat,
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -748,7 +742,7 @@ mod tests {
     async fn test_map_sink_panic() {
         tracing_subscriber::fmt::init();
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Use the built-in HTTP source — no separate gRPC source server is spawned.
@@ -764,7 +758,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_mapper(
             Cat,
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -908,7 +901,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_source_transformer_with_bypass() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
@@ -1121,7 +1114,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_source_map_with_bypass() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
@@ -1157,7 +1150,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_mapper(
             BypassCat::new(0, 10, 10, None, Some(fallback_tags), Some(on_success_tags)),
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -1186,7 +1178,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_source_batch_map_with_bypass() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
@@ -1222,7 +1214,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_batch_mapper(
             BypassCat::new(0, 10, 10, None, Some(fallback_tags), Some(on_success_tags)),
-            tracker,
             MapMode::Batch,
             batch_size,
             Duration::from_secs(10),
@@ -1251,7 +1242,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_source_map_stream_with_bypass() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
@@ -1287,7 +1278,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_map_streamer(
             BypassCat::new(0, 10, 10, None, Some(fallback_tags), Some(on_success_tags)),
-            tracker,
             MapMode::Stream,
             batch_size,
             Duration::from_secs(10),
@@ -1320,7 +1310,7 @@ mod tests {
     /// the sink doesn't have any fallback or on success sinks configured.
     /// The test fails because of the timeout in the forwarder.
     async fn test_source_map_with_bypass_fails() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
@@ -1356,7 +1346,6 @@ mod tests {
         // create a mapper
         let mapper_handle = MapperTestHandle::create_mapper(
             BypassCat::new(0, 1, 1, None, Some(fallback_tags), Some(on_success_tags)),
-            tracker,
             MapMode::Unary,
             batch_size,
             Duration::from_secs(10),
@@ -1452,7 +1441,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[should_panic]
     async fn test_source_transformer_with_bypass_panics() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();

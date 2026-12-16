@@ -443,7 +443,7 @@ pub mod tests {
 
         // create SQS source with test client
         use crate::tracker::Tracker;
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         let cln_token = CancellationToken::new();
         // Start User Defined Sink server
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();

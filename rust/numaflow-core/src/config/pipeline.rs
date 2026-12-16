@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::env;
 use std::time::Duration;
 
 use base64::Engine;
@@ -9,12 +8,8 @@ use serde::Deserialize;
 use serde_json::from_slice;
 use tracing::info;
 
-use super::{
-    DEFAULT_CALLBACK_CONCURRENCY, ENV_CALLBACK_CONCURRENCY, ENV_CALLBACK_ENABLED,
-    ENV_NUMAFLOW_SERVING_RESPONSE_STORE, ENV_READ_AHEAD,
-};
+use super::{ENV_NUMAFLOW_SERVING_RESPONSE_STORE, ENV_READ_AHEAD};
 use crate::Result;
-use crate::config::ENV_NUMAFLOW_SERVING_CALLBACK_STORE;
 use crate::config::ENV_NUMAFLOW_SERVING_SPEC;
 use crate::config::components::metrics::MetricsConfig;
 use crate::config::components::ratelimit::RateLimitConfig;
@@ -77,18 +72,11 @@ pub(crate) struct PipelineConfig {
     pub(crate) vertex_type: VertexType,
     pub(crate) metrics_config: MetricsConfig,
     pub(crate) watermark_config: Option<WatermarkConfig>,
-    pub(crate) callback_config: Option<ServingCallbackConfig>,
     pub(crate) isb_config: Option<isb::ISBConfig>,
     pub(crate) rate_limit: Option<RateLimitConfig>,
     // Read by tests. Per-edge ordering lives on `ToVertexConfig`.
     #[allow(dead_code)]
     pub(crate) ordered_processing_enabled: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ServingCallbackConfig {
-    pub(crate) callback_store: &'static str,
-    pub(crate) callback_concurrency: usize,
 }
 
 impl Default for PipelineConfig {
@@ -114,7 +102,6 @@ impl Default for PipelineConfig {
             vertex_type: VertexType::Source,
             metrics_config: Default::default(),
             watermark_config: None,
-            callback_config: None,
             isb_config: None,
             rate_limit: None,
             ordered_processing_enabled: false,
@@ -309,10 +296,7 @@ impl PipelineConfig {
                     ENV_NUMAFLOW_ISBSVC_JETSTREAM_PASSWORD,
                     ENV_NUMAFLOW_ISBSVC_JETSTREAM_TLS_ENABLED,
                     ENV_WRITE_CONCURRENCY_SIZE,
-                    ENV_CALLBACK_ENABLED,
-                    ENV_CALLBACK_CONCURRENCY,
                     ENV_NUMAFLOW_SERVING_SPEC,
-                    ENV_NUMAFLOW_SERVING_CALLBACK_STORE,
                     ENV_NUMAFLOW_SERVING_RESPONSE_STORE,
                     ENV_NUMAFLOW_GRACEFUL_TIMEOUT_SECS,
                     ENV_READ_AHEAD,
@@ -688,29 +672,6 @@ impl PipelineConfig {
             .and_then(|scale| scale.lookback_seconds.map(|x| x as u16))
             .unwrap_or(DEFAULT_LOOKBACK_WINDOW_IN_SECS);
 
-        let mut callback_config = None;
-        if get_var(ENV_CALLBACK_ENABLED)
-            .map(|v| v == "true")
-            .unwrap_or(false)
-        {
-            let callback_concurrency: usize = get_var(ENV_CALLBACK_CONCURRENCY)
-                .unwrap_or_else(|_| format!("{DEFAULT_CALLBACK_CONCURRENCY}"))
-                .parse()
-                .map_err(|e| {
-                    Error::Config(format!(
-                        "Parsing value of {ENV_CALLBACK_CONCURRENCY}: {e:?}"
-                    ))
-                })?;
-
-            let kv_store = env::var(ENV_NUMAFLOW_SERVING_CALLBACK_STORE).map_err(|_| {
-                Error::Config("Serving store is default, but environment variable NUMAFLOW_SERVING_CALLBACK_STORE is not set".into())
-            })?;
-            callback_config = Some(ServingCallbackConfig {
-                callback_store: Box::leak(kv_store.into_boxed_str()),
-                callback_concurrency,
-            });
-        }
-
         let isb_config: Option<isb::ISBConfig> = match vertex_obj.spec.inter_step_buffer.as_ref() {
             None => None,
             Some(isb_spec) => {
@@ -765,7 +726,6 @@ impl PipelineConfig {
             vertex_config: vertex,
             metrics_config: MetricsConfig::with_lookback_window_in_secs(look_back_window),
             watermark_config,
-            callback_config,
             isb_config,
             rate_limit,
             ordered_processing_enabled,
@@ -929,7 +889,6 @@ mod tests {
         assert_eq!(actual.vertex_type, expected.vertex_type);
         assert_eq!(actual.metrics_config, expected.metrics_config);
         assert_eq!(actual.watermark_config, expected.watermark_config);
-        assert_eq!(actual.callback_config, expected.callback_config);
         assert_eq!(actual.isb_config, expected.isb_config);
         assert_eq!(actual.rate_limit, expected.rate_limit);
         assert_eq!(
@@ -961,7 +920,6 @@ mod tests {
             }),
             metrics_config: Default::default(),
             watermark_config: None,
-            callback_config: None,
             isb_config: None,
             rate_limit: None,
             ordered_processing_enabled: false,
@@ -1022,7 +980,6 @@ mod tests {
                 "NUMAFLOW_SERVING_SPEC",
                 "eyJhdXRoIjpudWxsLCJzZXJ2aWNlIjp0cnVlLCJtc2dJREhlYWRlcktleSI6IlgtTnVtYWZsb3ctSWQifQ==",
             ),
-            ("NUMAFLOW_SERVING_CALLBACK_STORE", "test-kv-store"),
             ("NUMAFLOW_SERVING_RESPONSE_STORE", "test-kv-store"),
         ];
         let pipeline_config = PipelineConfig::load(pipeline_cfg_base64, env_vars).unwrap();

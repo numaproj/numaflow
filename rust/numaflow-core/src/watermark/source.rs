@@ -510,7 +510,7 @@ mod tests {
             Default::default(),
             &source_config,
             cln_token.clone(),
-            Tracker::new(None, cln_token),
+            Tracker::new(cln_token),
         )
         .await
         .expect("Failed to create source watermark handle");
@@ -642,7 +642,7 @@ mod tests {
             }],
             &source_config,
             cln_token.clone(),
-            Tracker::new(None, cln_token),
+            Tracker::new(cln_token),
         )
         .await
         .expect("Failed to create source watermark handle");
@@ -838,7 +838,7 @@ mod tests {
                 idle_config: source_idle_config,
             },
             cln_token.clone(),
-            Tracker::new(None, cln_token),
+            Tracker::new(cln_token),
         )
         .await
         .expect("Failed to create SourceWatermarkHandle");
@@ -1033,7 +1033,7 @@ mod tests {
                 idle_config: source_idle_config,
             },
             cln_token.clone(),
-            Tracker::new(None, cln_token),
+            Tracker::new(cln_token),
         )
         .await
         .expect("Failed to create SourceWatermarkHandle");
@@ -1169,7 +1169,7 @@ mod tests {
             Default::default(),
             &source_config,
             cln_token.clone(),
-            Tracker::new(None, cln_token),
+            Tracker::new(cln_token),
         )
         .await
         .expect("Failed to create source watermark handle");

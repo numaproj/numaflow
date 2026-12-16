@@ -22,7 +22,6 @@ use crate::typ::{
 };
 use crate::watermark::WatermarkHandle;
 use crate::{Result, shared};
-use serving::callback::CallbackHandler;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
@@ -92,24 +91,11 @@ pub async fn start_sink_forwarder(
     metrics_state: MetricsState,
 ) -> Result<()> {
     // 1. One-time setup
-    let serving_callback_handler = if let Some(cb_cfg) = &config.callback_config {
-        let store = isb_factory
-            .create_kv_store(cb_cfg.callback_store.to_string())
-            .await?;
-        Some(CallbackHandler::new(
-            config.vertex_name,
-            store,
-            cb_cfg.callback_concurrency,
-        ))
-    } else {
-        None
-    };
-
     if config.from_vertex_config.is_empty() {
         return Err(Error::Config("No from vertex config found".to_string()));
     }
 
-    let tracker = Tracker::new(serving_callback_handler.clone(), cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
     // Sink is terminal — no ISB writers; idle detector gets an empty map.
     let watermark_handle = create_components::create_edge_watermark_handle(
         &config,
@@ -399,7 +385,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 10;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Input buffer
@@ -513,7 +499,7 @@ mod simple_buffer_tests {
         const NUM_PARTITIONS: usize = 5;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Shared output buffer for verification (all UD sinks write here)
@@ -677,7 +663,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 10;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Input buffer
@@ -785,7 +771,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 10;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Input buffer

@@ -1083,7 +1083,7 @@ mod tests {
             wip_ack_interval: Duration::from_millis(5),
             ..Default::default()
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let js_reader = JetStreamReader::new(stream.clone(), context.clone(), None)
             .await
@@ -1174,7 +1174,7 @@ mod tests {
         // Create JetStream context
         let client = async_nats::connect(js_url).await.unwrap();
         let context = jetstream::new(client);
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let js_stream = Stream::new("test-ack", "test", 0);
         // Delete stream if it exists
@@ -1346,7 +1346,7 @@ mod tests {
             wip_ack_interval: Duration::from_millis(5),
             ..Default::default()
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let js_reader =
             JetStreamReader::new(stream.clone(), context.clone(), Some(isb_config.clone()))
@@ -1890,7 +1890,7 @@ mod simplebuffer_tests {
     ) {
         let stream = Stream::new("test-stream", "test", 0);
         let cancel = CancellationToken::new();
-        let tracker = Tracker::new(None, cancel.clone());
+        let tracker = Tracker::new(cancel.clone());
 
         let buf_reader_config = BufferReaderConfig {
             streams: vec![],
@@ -2719,7 +2719,7 @@ mod duplicate_inflight_tests {
     async fn duplicate_inflight_in_batch_is_dropped() {
         let stream = Stream::new("test-dup-stream", "test", 0);
         let cancel = CancellationToken::new();
-        let tracker = Tracker::new(None, cancel.clone());
+        let tracker = Tracker::new(cancel.clone());
 
         // Two messages with the same offset, one with a distinct offset for control.
         let scripted = ScriptedReader::new(vec![
@@ -2906,7 +2906,7 @@ mod multi_stream_read_tests {
     async fn multi_stream_read_watermarks_never_go_backwards() {
         let cancel = CancellationToken::new();
         let factory = InMemoryFactory::new();
-        let tracker = Tracker::new(None, cancel.clone());
+        let tracker = Tracker::new(cancel.clone());
 
         let in_one = Stream::new("merged-in-one-reduce-0", TO_VERTEX, 0).with_from_vertex("in-one");
         let in_two = Stream::new("merged-in-two-reduce-0", TO_VERTEX, 0).with_from_vertex("in-two");
@@ -3111,7 +3111,7 @@ mod multi_stream_read_tests {
     async fn multi_stream_read_holds_back_an_edge_ahead_of_the_skew() {
         let cancel = CancellationToken::new();
         let factory = InMemoryFactory::new();
-        let tracker = Tracker::new(None, cancel.clone());
+        let tracker = Tracker::new(cancel.clone());
 
         let slow = Stream::new("skew-slow-reduce-0", TO_VERTEX, 0).with_from_vertex("slow");
         let fast = Stream::new("skew-fast-reduce-0", TO_VERTEX, 0).with_from_vertex("fast");
@@ -3260,7 +3260,7 @@ mod multi_stream_read_tests {
     async fn multi_stream_read_does_not_block_on_an_empty_stream() {
         let cancel = CancellationToken::new();
         let factory = InMemoryFactory::new();
-        let tracker = Tracker::new(None, cancel.clone());
+        let tracker = Tracker::new(cancel.clone());
 
         let busy = Stream::new("merged-busy-reduce-0", TO_VERTEX, 0).with_from_vertex("busy");
         let empty = Stream::new("merged-empty-reduce-0", TO_VERTEX, 0).with_from_vertex("empty");

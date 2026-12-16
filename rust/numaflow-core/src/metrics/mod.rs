@@ -2238,7 +2238,7 @@ mod tests {
         .await
         .expect("Failed to create source reader");
 
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         let source = Source::new(
             5,
             5,
@@ -2269,7 +2269,6 @@ mod tests {
 
         let mapper_handle = MapperTestHandle::create_mapper(
             SimpleMapper,
-            tracker,
             MapMode::Unary,
             10,
             Duration::from_millis(1000),
