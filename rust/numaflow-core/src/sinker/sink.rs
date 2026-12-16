@@ -20,8 +20,6 @@ use numaflow_pb::clients::sink::sink_client::SinkClient;
 use numaflow_pb::clients::sink::sink_response;
 use numaflow_pulsar::sink::Sink as PulsarSink;
 use numaflow_sqs::sink::SqsSink;
-use serve::{ServingStore, StoreEntry};
-use serving::{DEFAULT_ID_HEADER, DEFAULT_POD_HASH_KEY};
 use std::collections::HashMap;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
@@ -42,10 +40,6 @@ pub(super) mod blackhole;
 ///
 /// [Log]: https://numaflow.numaproj.io/user-guide/sinks/log/
 pub(super) mod log;
-
-/// Serving [ServingStore] to store the result of the serving pipeline. It also contains the builtin [serve::ServeSink]
-/// to write to the serving store.
-pub(crate) mod serve;
 
 mod kafka;
 mod pulsar;
@@ -70,7 +64,6 @@ pub(crate) trait LocalSink {
 pub(crate) enum SinkClientType {
     Log,
     Blackhole,
-    Serve,
     UserDefined(Box<SinkClient<Channel>>),
     Sqs(SqsSink),
     Kafka(KafkaSink),
@@ -125,7 +118,6 @@ pub(crate) struct SinkWriter {
     on_success_sink_handle: Option<mpsc::Sender<SinkActorMessage>>,
     shutting_down_on_err: bool,
     final_result: Result<()>,
-    serving_store: Option<ServingStore>,
     health_check_clients: HealthCheckClients,
     bypass_conditions: Option<BypassConditions>,
 }
@@ -139,7 +131,6 @@ impl SinkWriter {
         sink_handle: mpsc::Sender<SinkActorMessage>,
         fb_sink_handle: Option<mpsc::Sender<SinkActorMessage>>,
         on_success_sink_handle: Option<mpsc::Sender<SinkActorMessage>>,
-        serving_store: Option<ServingStore>,
         health_check_clients: HealthCheckClients,
         bypass_conditions: Option<BypassConditions>,
     ) -> Self {
@@ -151,7 +142,6 @@ impl SinkWriter {
             on_success_sink_handle,
             shutting_down_on_err: false,
             final_result: Ok(()),
-            serving_store,
             health_check_clients,
             bypass_conditions,
         }
@@ -361,7 +351,7 @@ impl SinkWriter {
     }
 
     /// Write the messages to the Sink.
-    /// Invokes the primary sink actor, handles fallback messages, serving messages, and errors.
+    /// Invokes the primary sink actor, handles fallback messages, and errors.
     pub(crate) async fn write_to_sink(
         &mut self,
         mut messages: Vec<Message>,
@@ -373,7 +363,6 @@ impl SinkWriter {
 
         let mut processed_fallback_msgs: Option<ProcessedSinkBatch> = None;
         let mut processed_on_success_msgs: Option<ProcessedSinkBatch> = None;
-        let mut processed_serving_msgs: Option<ProcessedSinkBatch> = None;
         let write_start_time = time::Instant::now();
         let messages_count = messages.len();
         let messages_size: usize = messages.iter().map(|msg| msg.value.len()).sum();
@@ -391,7 +380,7 @@ impl SinkWriter {
                 .await?
         };
 
-        // Strip tracing_udf from response messages so fallback/on_success/serving sinks don't
+        // Strip tracing_udf from response messages so fallback/on_success sinks don't
         // inherit the primary sink stage span as a parent. No-op when no key was injected.
         response
             .fallback
@@ -399,10 +388,6 @@ impl SinkWriter {
             .for_each(|m| m.strip_tracing_udf());
         response
             .on_success
-            .iter_mut()
-            .for_each(|m| m.strip_tracing_udf());
-        response
-            .serving
             .iter_mut()
             .for_each(|m| m.strip_tracing_udf());
 
@@ -439,22 +424,13 @@ impl SinkWriter {
             );
         }
 
-        // If there are serving messages, write them to the serving store
-        if !response.serving.is_empty() {
-            processed_serving_msgs = Some(self.write_to_serving_store(response.serving).await?);
-        }
-
-        let processed_primary_messages = [
-            processed_fallback_msgs,
-            processed_on_success_msgs,
-            processed_serving_msgs,
-        ]
-        .into_iter()
-        .flatten()
-        .fold(
-            ProcessedSinkBatch::new().with_nacked(response.nacked),
-            ProcessedSinkBatch::merge_with,
-        );
+        let processed_primary_messages = [processed_fallback_msgs, processed_on_success_msgs]
+            .into_iter()
+            .flatten()
+            .fold(
+                ProcessedSinkBatch::new().with_nacked(response.nacked),
+                ProcessedSinkBatch::merge_with,
+            );
 
         Self::send_metrics(
             messages_count,
@@ -498,18 +474,11 @@ impl SinkWriter {
                 .await?
         };
 
-        // Check if fallback returned fallback or serving status (not allowed)
+        // Check if on_success returned fallback status (not allowed)
         if !on_success_response.fallback.is_empty() {
             return Err(Error::FbSink(
                 "OnSuccess response contains fallback messages. \
                     Specifying fallback status in OnSuccess response is not allowed."
-                    .to_string(),
-            ));
-        }
-        if !on_success_response.serving.is_empty() {
-            return Err(Error::FbSink(
-                "OnSuccess response contains serving messages. \
-                    Specifying serving status in OnSuccess response is not allowed."
                     .to_string(),
             ));
         }
@@ -552,18 +521,11 @@ impl SinkWriter {
             self.write_to_fb_sink(messages, cln_token.clone()).await?
         };
 
-        // Check if fallback returned fallback or serving status (not allowed)
+        // Check if fallback returned fallback status (not allowed)
         if !fb_response.fallback.is_empty() {
             return Err(Error::FbSink(
                 "Response in fallback sink contains fallback messages. \
                     Specifying fallback status in fallback sink is not allowed."
-                    .to_string(),
-            ));
-        }
-        if !fb_response.serving.is_empty() {
-            return Err(Error::FbSink(
-                "Response in fallback sink contains serving messages. \
-                    Specifying serving status in fallback response is not allowed."
                     .to_string(),
             ));
         }
@@ -576,52 +538,6 @@ impl SinkWriter {
         Self::send_fb_sink_metrics(messages_count, messages_size, fallback_sink_start);
 
         Ok(fb_response.into())
-    }
-
-    /// Writes the serving messages to the serving store
-    async fn write_to_serving_store(
-        &mut self,
-        messages: Vec<Message>,
-    ) -> Result<ProcessedSinkBatch> {
-        let Some(serving_store) = &mut self.serving_store else {
-            return Err(Error::Sink(
-                "Response contains serving messages but no serving store is configured. \
-                Please consider updating spec to configure serving store."
-                    .to_string(),
-            ));
-        };
-
-        // convert Message to StoreEntry
-        let mut payloads = Vec::with_capacity(messages.len());
-        for msg in messages.clone() {
-            let id = msg
-                .headers
-                .get(DEFAULT_ID_HEADER)
-                .ok_or(Error::Sink("Missing numaflow id header".to_string()))?
-                .clone();
-            let pod_hash = msg
-                .headers
-                .get(DEFAULT_POD_HASH_KEY)
-                .ok_or(Error::Sink("Missing pod replica header".to_string()))?
-                .clone();
-            payloads.push(StoreEntry {
-                pod_hash,
-                id,
-                value: msg.value.clone(),
-            });
-        }
-
-        // push to corresponding store
-        match serving_store {
-            ServingStore::UserDefined(ud_store) => {
-                ud_store.put_datum(get_vertex_name(), payloads).await?;
-            }
-            ServingStore::Nats(nats_store) => {
-                nats_store.put_datum(get_vertex_name(), payloads).await?;
-            }
-        }
-
-        Ok(ProcessedSinkBatch::new())
     }
 
     /// Check if the Sink is ready to accept messages.
@@ -821,8 +737,8 @@ pub(crate) enum ResponseStatusFromSink {
     Failed(String),
     /// Write to FallBack Sink.
     Fallback,
-    /// Write to serving store.
-    Serve(Option<Vec<u8>>),
+    /// Serving is no longer supported, this status is treated as an error.
+    Serve,
     OnSuccess(Option<sink_response::result::Message>),
     // TODO: add options
     Nack(Option<NackOptions>),
@@ -843,7 +759,7 @@ impl From<sink_response::Result> for ResponseFromSink {
             Success => ResponseStatusFromSink::Success,
             Failure => ResponseStatusFromSink::Failed(value.err_msg),
             Fallback => ResponseStatusFromSink::Fallback,
-            Serve => ResponseStatusFromSink::Serve(value.serve_response),
+            Serve => ResponseStatusFromSink::Serve,
             OnSuccess => ResponseStatusFromSink::OnSuccess(value.on_success_msg),
             numaflow_pb::clients::sink::Status::Nack => {
                 ResponseStatusFromSink::Nack(value.nack_options.map(Into::into))
@@ -862,10 +778,7 @@ mod tests {
     use crate::message::{IntOffset, Message, MessageHandle, MessageID, Offset, ReadAck};
     use crate::metadata::{KeyValueGroup, Metadata};
     use crate::shared::grpc::create_rpc_channel;
-    use crate::sinker::sink::serve::nats::NatsServingStore;
     use crate::tracker::Tracker;
-    use async_nats::jetstream;
-    use async_nats::jetstream::kv::Config;
     use chrono::{TimeZone, Utc};
     use numaflow::shared::ServerExtras;
     use numaflow::sink;
@@ -1100,11 +1013,9 @@ mod tests {
             sink_tx,
             None,
             None,
-            None,
             HealthCheckClients {
                 sink_client: None,
                 fb_sink_client: None,
-                store_client: None,
                 on_success_sink_client: None,
             },
             None,
@@ -1402,32 +1313,8 @@ mod tests {
         assert!(tracker.is_empty().await.unwrap());
     }
 
-    #[cfg(feature = "nats-tests")]
     #[tokio::test]
-    async fn test_serving_write() {
-        let js_url = "localhost:4222";
-        let client = async_nats::connect(js_url).await.unwrap();
-        let context = jetstream::new(client);
-        let serving_store = "test_serving_write";
-
-        // Delete bucket so that re-running the test won't fail
-        let _ = context.delete_key_value(serving_store).await;
-
-        let kv_store = context
-            .create_key_value(Config {
-                bucket: serving_store.to_string(),
-                description: "test_description".to_string(),
-                history: 15,
-                ..Default::default()
-            })
-            .await
-            .unwrap();
-
-        let tracker = Tracker::new(CancellationToken::new());
-        let serving_store = ServingStore::Nats(Box::new(NatsServingStore::new(Arc::new(
-            numaflow_shared::kv::jetstream::JetstreamKVStore::new(kv_store.clone(), serving_store),
-        ))));
-
+    async fn test_serve_status_is_an_error() {
         // start the server
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();
         let tmp_dir = tempfile::TempDir::new().unwrap();
@@ -1456,61 +1343,35 @@ mod tests {
                 create_rpc_channel(sock_file).await.unwrap(),
             ))),
         )
-        .serving_store(serving_store.clone())
         .build()
         .await
         .unwrap();
 
-        let mut ack_rxs = vec![];
-        let read_messages: Vec<MessageHandle> = (0..10)
-            .map(|i| {
-                let mut headers = HashMap::new();
-                headers.insert(DEFAULT_ID_HEADER.to_string(), format!("id_{}", i));
-                headers.insert(DEFAULT_POD_HASH_KEY.to_string(), "abcd".to_string());
-                let (ack_tx, ack_rx) = oneshot::channel();
-                ack_rxs.push(ack_rx);
-                let message = Message {
-                    typ: Default::default(),
-                    keys: Arc::from(vec!["serve".to_string()]),
-                    tags: None,
-                    value: vec![1, 2, 3].into(),
-                    offset: Offset::Int(IntOffset::new(i, 0)),
-                    event_time: Default::default(),
-                    watermark: None,
-                    id: MessageID {
-                        vertex_name: "vertex".to_string().into(),
-                        offset: "123".to_string().into(),
-                        index: i as i32,
-                    },
-                    headers: Arc::new(headers),
-                    ..Default::default()
-                };
-                MessageHandle::new(message, ack_tx)
-            })
-            .collect();
+        let (ack_tx, ack_rx) = oneshot::channel();
+        let message = Message {
+            keys: Arc::from(vec!["serve".to_string()]),
+            value: vec![1, 2, 3].into(),
+            offset: Offset::Int(IntOffset::new(0, 0)),
+            id: MessageID {
+                vertex_name: "vertex".to_string().into(),
+                offset: "123".to_string().into(),
+                index: 0,
+            },
+            ..Default::default()
+        };
 
-        let (tx, rx) = mpsc::channel(10);
-        for msg in read_messages {
-            let _ = tx.send(msg).await;
-        }
-
+        let (tx, rx) = mpsc::channel(1);
+        let _ = tx.send(MessageHandle::new(message, ack_tx)).await;
         drop(tx);
-        let cln_token = CancellationToken::new();
+
         let handle = sink_writer
-            .streaming_write(ReceiverStream::new(rx), cln_token.clone())
+            .streaming_write(ReceiverStream::new(rx), CancellationToken::new())
             .await
             .unwrap();
 
-        let _ = handle.await.unwrap();
-        for ack_rx in ack_rxs {
-            assert_eq!(ack_rx.await.unwrap(), ReadAck::Ack);
-        }
-
-        // check if the tracker is empty
-        assert!(tracker.is_empty().await.unwrap());
-
-        let keys: Vec<_> = kv_store.keys().await.unwrap().collect().await;
-        assert_eq!(keys.len(), 10);
+        let result = handle.await.unwrap();
+        assert!(matches!(result, Err(Error::Sink(_))));
+        assert_eq!(ack_rx.await.unwrap(), ReadAck::Nak(None));
     }
 
     #[test]

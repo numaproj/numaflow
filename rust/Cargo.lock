@@ -2544,7 +2544,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serial_test",
- "serving",
  "tempfile",
  "thiserror 2.0.17",
  "tokio",

@@ -11,8 +11,6 @@ use crate::config::pipeline::PipelineConfig;
 const ENV_MONO_VERTEX_OBJ: &str = "NUMAFLOW_MONO_VERTEX_OBJECT";
 const ENV_VERTEX_OBJ: &str = "NUMAFLOW_VERTEX_OBJECT";
 
-const ENV_NUMAFLOW_SERVING_SPEC: &str = "NUMAFLOW_SERVING_SPEC";
-const ENV_NUMAFLOW_SERVING_RESPONSE_STORE: &str = "NUMAFLOW_SERVING_RESPONSE_STORE";
 /// NUMAFLOW_READ_AHEAD controls whether the data plane keeps reading the next batch from the source/buffer
 /// while previously read messages are still being processed. The controller injects a default
 /// (`false` for source vertices, `true` for non-source vertices); operators can override on the
