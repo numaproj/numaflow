@@ -51,9 +51,7 @@ type AbstractSink struct {
 	// UDSink sink is used to write the data to the user-defined sink.
 	// +optional
 	UDSink *UDSink `json:"udsink,omitempty" protobuf:"bytes,4,opt,name=udsink"`
-	// Serve sink is used to return results when working with a ServingPipeline.
-	// +optional
-	Serve *ServeSink `json:"serve,omitempty" protobuf:"bytes,5,opt,name=serve"`
+	// protobuf field 5 was used by the removed serve sink, do not reuse.
 	// SQS sink is used to write the data to the AWS SQS.
 	// +optional
 	Sqs *SqsSink `json:"sqs,omitempty" protobuf:"bytes,6,opt,name=sqs"`

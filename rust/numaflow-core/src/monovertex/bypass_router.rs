@@ -468,7 +468,7 @@ mod tests {
     /// All messages are marked to be dropped, hence the sink shouldn't receive any messages.
     async fn test_dropped_streaming_bypass_write() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         let fallback_tags = vec!["fallback".to_string()];

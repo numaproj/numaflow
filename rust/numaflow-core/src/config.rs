@@ -11,17 +11,11 @@ use crate::config::pipeline::PipelineConfig;
 const ENV_MONO_VERTEX_OBJ: &str = "NUMAFLOW_MONO_VERTEX_OBJECT";
 const ENV_VERTEX_OBJ: &str = "NUMAFLOW_VERTEX_OBJECT";
 
-const ENV_CALLBACK_ENABLED: &str = "NUMAFLOW_CALLBACK_ENABLED";
-const ENV_CALLBACK_CONCURRENCY: &str = "NUMAFLOW_CALLBACK_CONCURRENCY";
-const ENV_NUMAFLOW_SERVING_SPEC: &str = "NUMAFLOW_SERVING_SPEC";
-const ENV_NUMAFLOW_SERVING_CALLBACK_STORE: &str = "NUMAFLOW_SERVING_CALLBACK_STORE";
-const ENV_NUMAFLOW_SERVING_RESPONSE_STORE: &str = "NUMAFLOW_SERVING_RESPONSE_STORE";
 /// NUMAFLOW_READ_AHEAD controls whether the data plane keeps reading the next batch from the source/buffer
 /// while previously read messages are still being processed. The controller injects a default
 /// (`false` for source vertices, `true` for non-source vertices); operators can override on the
 /// vertex's container template.
 pub(crate) const ENV_READ_AHEAD: &str = "NUMAFLOW_READ_AHEAD";
-const DEFAULT_CALLBACK_CONCURRENCY: usize = 100;
 
 /// Building blocks (Source, Sink, Transformer, FallBack, Metrics, etc.) to build a Pipeline or a
 /// MonoVertex.
@@ -35,7 +29,6 @@ pub(crate) const NUMAFLOW_MONO_VERTEX_NAME: &str = "NUMAFLOW_MONO_VERTEX_NAME";
 const NUMAFLOW_VERTEX_NAME: &str = "NUMAFLOW_VERTEX_NAME";
 const NUMAFLOW_REPLICA: &str = "NUMAFLOW_REPLICA";
 const NUMAFLOW_PIPELINE_NAME: &str = "NUMAFLOW_PIPELINE_NAME";
-const NUMAFLOW_NAMESPACE: &str = "NUMAFLOW_NAMESPACE";
 
 static VERTEX_NAME: OnceLock<String> = OnceLock::new();
 
@@ -84,13 +77,6 @@ pub(crate) fn get_vertex_replica() -> &'static u16 {
             .parse()
             .unwrap_or(0)
     })
-}
-
-static NAMESPACE: OnceLock<String> = OnceLock::new();
-
-/// fetch the namespace from the environment variable
-pub(crate) fn get_namespace() -> &'static str {
-    NAMESPACE.get_or_init(|| env::var(NUMAFLOW_NAMESPACE).unwrap_or("default".to_string()))
 }
 
 /// CustomResources supported by Numaflow.

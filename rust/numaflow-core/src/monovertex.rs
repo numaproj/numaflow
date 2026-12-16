@@ -84,7 +84,7 @@ async fn run_monovertex_forwarder<C: crate::typ::NumaflowTypeConfig>(
     rate_limiter: Option<C::RateLimiter>,
     metrics_state: metrics::MetricsState,
 ) -> error::Result<()> {
-    let tracker = Tracker::new(None, cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
 
     let sink_writer = create_components::create_sink_writer(
         config.batch_size,
@@ -92,7 +92,6 @@ async fn run_monovertex_forwarder<C: crate::typ::NumaflowTypeConfig>(
         config.sink_config.clone(),
         config.fb_sink_config.clone(),
         config.on_success_sink_config.clone(),
-        None,
         &cln_token,
         config.bypass_condition.clone(),
     )
@@ -110,7 +109,6 @@ async fn run_monovertex_forwarder<C: crate::typ::NumaflowTypeConfig>(
         config.batch_size,
         config.graceful_shutdown_time,
         config.transformer_config.clone(),
-        tracker.clone(),
         cln_token.clone(),
     )
     .await?;
@@ -135,7 +133,6 @@ async fn run_monovertex_forwarder<C: crate::typ::NumaflowTypeConfig>(
             config.read_timeout,
             config.graceful_shutdown_time,
             map_config.clone(),
-            tracker.clone(),
             cln_token.clone(),
         )
         .await

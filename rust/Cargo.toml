@@ -2,7 +2,6 @@
 resolver = "2"
 members = [
     "backoff",
-    "serving",
     "numaflow-core",
     "numaflow",
     "numaflow-sideinput",
@@ -63,7 +62,6 @@ strip = "symbols"
 secrecy = { version = "0.10.3", features = ["serde"] }
 zeroize = "1.8"
 url = { version = "2.5", features = ["serde"] }
-serving = { path = "serving" }
 numaflow-core = { path = "numaflow-core" }
 numaflow-models = { path = "numaflow-models" }
 numaflow-sideinput = { path = "numaflow-sideinput" }

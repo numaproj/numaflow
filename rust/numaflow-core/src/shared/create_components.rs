@@ -20,7 +20,6 @@ use crate::reduce::reducer::unaligned::user_defined::UserDefinedUnalignedReduce;
 use crate::reduce::reducer::unaligned::user_defined::accumulator::UserDefinedAccumulator;
 use crate::reduce::reducer::unaligned::user_defined::session::UserDefinedSessionReduce;
 use crate::shared::grpc;
-use crate::sinker::sink::serve::ServingStore;
 use crate::sinker::sink::{SinkClientType, SinkWriter, SinkWriterBuilder};
 use crate::source::Source;
 use crate::source::generator::new_generator;
@@ -55,7 +54,6 @@ pub(crate) async fn create_sink_writer(
     primary_sink: SinkConfig,
     fallback_sink: Option<SinkConfig>,
     on_success_sink: Option<SinkConfig>,
-    serving_store: Option<ServingStore>,
     cln_token: &CancellationToken,
     bypass_condition: Option<BypassConditions>,
 ) -> error::Result<SinkWriter> {
@@ -73,10 +71,6 @@ pub(crate) async fn create_sink_writer(
     } else {
         sink_writer_builder
     };
-
-    if let Some(serving_store) = serving_store {
-        sink_writer_builder = sink_writer_builder.serving_store(serving_store);
-    }
 
     if let Some(bypass_condition) = bypass_condition {
         sink_writer_builder = sink_writer_builder.bypass_conditions(bypass_condition);
@@ -96,7 +90,6 @@ async fn append_primary_sink_client(
         SinkType::Blackhole(_) => {
             SinkWriterBuilder::new(batch_size, read_timeout, SinkClientType::Blackhole)
         }
-        SinkType::Serve => SinkWriterBuilder::new(batch_size, read_timeout, SinkClientType::Serve),
         SinkType::UserDefined(ud_config) => {
             let (sink_grpc_client, sink_server_info) = grpc::create_sink_client(
                 PathBuf::from(ud_config.socket_path.clone()),
@@ -158,7 +151,6 @@ async fn append_fallback_sink_client(
 ) -> Result<SinkWriterBuilder, Error> {
     Ok(match fb_sink.sink_type.clone() {
         SinkType::Log(_) => sink_writer_builder.fb_sink_client(SinkClientType::Log),
-        SinkType::Serve => sink_writer_builder.fb_sink_client(SinkClientType::Serve),
         SinkType::Blackhole(_) => sink_writer_builder.fb_sink_client(SinkClientType::Blackhole),
         SinkType::UserDefined(ud_config) => {
             let (sink_grpc_client, fb_server_info) = grpc::create_sink_client(
@@ -210,7 +202,6 @@ async fn append_ons_sink_client(
 ) -> Result<SinkWriterBuilder, Error> {
     Ok(match os_sink.sink_type.clone() {
         SinkType::Log(_) => sink_writer_builder.on_success_sink_client(SinkClientType::Log),
-        SinkType::Serve => sink_writer_builder.on_success_sink_client(SinkClientType::Serve),
         SinkType::Blackhole(_) => {
             sink_writer_builder.on_success_sink_client(SinkClientType::Blackhole)
         }
@@ -263,7 +254,6 @@ pub(crate) async fn create_transformer(
     batch_size: usize,
     graceful_timeout: Duration,
     transformer_config: Option<TransformerConfig>,
-    tracker: Tracker,
     cln_token: CancellationToken,
 ) -> error::Result<Option<Transformer>> {
     if let Some(transformer_config) = transformer_config
@@ -296,7 +286,6 @@ pub(crate) async fn create_transformer(
                 transformer_config.concurrency,
                 graceful_timeout,
                 transformer_grpc_client.clone(),
-                tracker,
                 transformer_config.retry_config.map(|c| *c),
             )
             .await?,
@@ -310,7 +299,6 @@ pub(crate) async fn create_mapper(
     read_timeout: Duration,
     graceful_timeout: Duration,
     map_config: MapVtxConfig,
-    tracker: Tracker,
     cln_token: CancellationToken,
 ) -> error::Result<MapHandle> {
     match map_config.map_type {
@@ -356,7 +344,6 @@ pub(crate) async fn create_mapper(
                         graceful_timeout,
                         map_config.concurrency,
                         map_grpc_client.clone(),
-                        tracker,
                         config.retry_config,
                     )
                     .await?)
@@ -391,7 +378,6 @@ pub(crate) async fn create_mapper(
                         graceful_timeout,
                         map_config.concurrency,
                         map_grpc_client.clone(),
-                        tracker,
                         config.retry_config,
                     )
                     .await?)

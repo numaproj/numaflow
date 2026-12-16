@@ -1,12 +1,11 @@
 //! The [Sink] serves as the endpoint for processed data that has been outputted from the platform,
 //! which is then sent to an external system or application.
 //!
-//! The [SinkWriter] orchestrates writing messages to the sink, handling retries, fallback sinks,
-//! and serving stores.
+//! The [SinkWriter] orchestrates writing messages to the sink, handling retries and fallback sinks.
 //!
 //! The [SinkWriter] uses an actor-based pattern where:
 //!   - [SinkActor] handles the actual sink operations with retry logic
-//!   - [SinkWriter] orchestrates batching, fallback handling, and serving store writes
+//!   - [SinkWriter] orchestrates batching and fallback handling
 //!
 //! Error handling and shutdown: There can be non-retryable errors (udsink panics etc.), in that case
 //! we will cancel the token to indicate the upstream not to send any more messages to the sink, we drain

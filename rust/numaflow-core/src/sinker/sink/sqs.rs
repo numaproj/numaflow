@@ -409,7 +409,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn test_sqs_sink_e2e() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         let cln_token = CancellationToken::new();
 
         let (source, src_handle, src_shutdown_tx) =

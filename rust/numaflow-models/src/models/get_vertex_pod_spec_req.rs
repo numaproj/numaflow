@@ -30,8 +30,6 @@ pub struct GetVertexPodSpecReq {
     pub pipeline_spec: Box<crate::models::PipelineSpec>,
     #[serde(rename = "PullPolicy")]
     pub pull_policy: String,
-    #[serde(rename = "ServingSourceStreamName")]
-    pub serving_source_stream_name: String,
     #[serde(rename = "SideInputsStoreName")]
     pub side_inputs_store_name: String,
 }
@@ -44,7 +42,6 @@ impl GetVertexPodSpecReq {
         image: String,
         pipeline_spec: crate::models::PipelineSpec,
         pull_policy: String,
-        serving_source_stream_name: String,
         side_inputs_store_name: String,
     ) -> GetVertexPodSpecReq {
         GetVertexPodSpecReq {
@@ -54,7 +51,6 @@ impl GetVertexPodSpecReq {
             image,
             pipeline_spec: Box::new(pipeline_spec),
             pull_policy,
-            serving_source_stream_name,
             side_inputs_store_name,
         }
     }

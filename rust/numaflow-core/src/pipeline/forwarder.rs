@@ -23,10 +23,10 @@
 //!        |                                |
 //!        +-------> {tracker} <------------
 //!                      |
-//!          +-----------+-----------+
-//!          |           |           |
-//!          v           v           v
-//!  (track watermark)  (callbacks)   {ack}
+//!          +-----------+
+//!          |           |
+//!          v           v
+//!  (track watermark)  {ack}
 //!
 //! {} -> Listens on a OneShot
 //! () -> Streaming Interface

@@ -68,12 +68,6 @@ func TestPodMatchesLogScope(t *testing.T) {
 		dfv1.KeyComponent:  dfv1.ComponentISBSvc,
 		dfv1.KeyISBSvcName: "my-isb-service",
 	}}}
-	servingPipelinePod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{
-		dfv1.KeyPartOf:              dfv1.Project,
-		dfv1.KeyManagedBy:           dfv1.ControllerServingPipeline,
-		dfv1.KeyComponent:           dfv1.ComponentServingServer,
-		dfv1.KeyServingPipelineName: "my-serving-pipeline",
-	}}}
 	unrelatedPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{
 		"app": "unrelated",
 	}}}
@@ -132,7 +126,6 @@ func TestPodMatchesLogScope(t *testing.T) {
 		{name: "legacy route accepts pipeline daemon pod", pod: daemonPod, expected: true},
 		{name: "legacy route accepts side input manager pod", pod: sideInputManagerPod, expected: true},
 		{name: "legacy route accepts ISB service pod", pod: isbServicePod, expected: true},
-		{name: "legacy route accepts serving pipeline pod", pod: servingPipelinePod, expected: true},
 		{name: "legacy route rejects unrelated pod", pod: unrelatedPod, expected: false},
 		{
 			name: "legacy route rejects an unknown manager",

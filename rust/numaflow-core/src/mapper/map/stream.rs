@@ -96,14 +96,6 @@ impl MapStreamTask {
                 .stream(request.clone(), self.shared_ctx.hard_shutdown_token.clone())
                 .await;
 
-            // We need to update the tracker with no responses, because unlike unary and batch,
-            // we cannot update the responses here - we will have to append the responses.
-            self.shared_ctx
-                .tracker
-                .serving_refresh(parent_info.offset.clone())
-                .await
-                .expect("failed to reset tracker");
-
             let mut failed_message = false;
             'receiver: loop {
                 let result = receiver.recv().await;
@@ -127,15 +119,6 @@ impl MapStreamTask {
                             mapped_message.strip_tracing_udf();
 
                             update_udf_write_only_metric(self.shared_ctx.is_mono_vertex);
-
-                            self.shared_ctx
-                                .tracker
-                                .serving_append(
-                                    mapped_message.offset.clone(),
-                                    mapped_message.tags.clone(),
-                                )
-                                .await
-                                .expect("failed to update tracker");
 
                             // Each downstream handle shares the original ack tracking — ACK is
                             // deferred until all mapped messages are written to ISB/sink.
@@ -468,7 +451,7 @@ mod tests {
     use crate::message::{Message, MessageHandle, ReadAck};
     use crate::metrics::{pipeline_metric_labels, pipeline_metrics};
     use crate::shared::grpc::create_rpc_channel;
-    use crate::tracker::Tracker;
+
     use numaflow::mapstream;
     use numaflow::shared::ServerExtras;
     use numaflow_pb::clients::map::map_client::MapClient;
@@ -1021,7 +1004,6 @@ mod tests {
         let shared_ctx = Arc::new(SharedMapTaskContext {
             output_tx,
             error_tx,
-            tracker: Tracker::new(None, CancellationToken::new()),
             bypass_router: None,
             hard_shutdown_token: CancellationToken::new(),
             is_mono_vertex: false,

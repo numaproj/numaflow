@@ -32,8 +32,6 @@ pub struct Sink {
     pub pulsar: Option<Box<crate::models::PulsarSink>>,
     #[serde(rename = "retryStrategy", skip_serializing_if = "Option::is_none")]
     pub retry_strategy: Option<Box<crate::models::RetryStrategy>>,
-    #[serde(rename = "serve", skip_serializing_if = "Option::is_none")]
-    pub serve: Option<Box<crate::models::ServeSink>>,
     #[serde(rename = "sqs", skip_serializing_if = "Option::is_none")]
     pub sqs: Option<Box<crate::models::SqsSink>>,
     #[serde(rename = "udsink", skip_serializing_if = "Option::is_none")]
@@ -50,7 +48,6 @@ impl Sink {
             on_success: None,
             pulsar: None,
             retry_strategy: None,
-            serve: None,
             sqs: None,
             udsink: None,
         }
