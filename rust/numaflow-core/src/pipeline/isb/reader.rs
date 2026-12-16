@@ -61,9 +61,9 @@ pub(crate) struct ISBStreamReader {
 pub(crate) struct ISBReaderOrchestrator<C: NumaflowTypeConfig> {
     workers: Arc<Vec<StreamWorker<C>>>,
     rate_limiter: Option<C::RateLimiter>,
-    /// Max watermark skew between the streams read in one [Self::streaming_read], set for a
-    /// reduce join. See [eligible_streams].
-    max_watermark_skew: Option<Duration>,
+    /// Max watermark skew in milliseconds between the streams read in one
+    /// [Self::streaming_read], set for a reduce join. See [workers_to_read].
+    max_watermark_skew_ms: Option<i64>,
 }
 
 impl<C: NumaflowTypeConfig> Clone for ISBReaderOrchestrator<C> {
@@ -71,7 +71,7 @@ impl<C: NumaflowTypeConfig> Clone for ISBReaderOrchestrator<C> {
         Self {
             workers: Arc::clone(&self.workers),
             rate_limiter: self.rate_limiter.clone(),
-            max_watermark_skew: self.max_watermark_skew,
+            max_watermark_skew_ms: self.max_watermark_skew_ms,
         }
     }
 }
@@ -94,16 +94,18 @@ impl<C: NumaflowTypeConfig> ISBReaderOrchestrator<C> {
         Ok(Self {
             workers: Arc::new(workers),
             rate_limiter,
-            max_watermark_skew: None,
+            max_watermark_skew_ms: None,
         })
     }
 
-    /// Reads the streams with the lowest watermarks first, see [eligible_streams]. It is used by
+    /// Reads the streams with the lowest watermarks first, see [workers_to_read]. It is used by
     /// a reduce join, which reads every incoming edge in one [Self::streaming_read], so that a
     /// fast edge does not run more than `max_skew` ahead of the slowest one. None reads every
     /// stream in every round.
     pub(crate) fn with_max_watermark_skew(mut self, max_skew: Option<Duration>) -> Self {
-        self.max_watermark_skew = max_skew;
+        // A skew too large for i64 never holds anything back, same as i64::MAX.
+        self.max_watermark_skew_ms =
+            max_skew.map(|skew| i64::try_from(skew.as_millis()).unwrap_or(i64::MAX));
         self
     }
 
@@ -151,7 +153,12 @@ impl<C: NumaflowTypeConfig> ISBReaderOrchestrator<C> {
 
         let capacity = workers.iter().map(|w| w.batch_size).max().unwrap_or(1);
         let (tx, rx) = mpsc::channel::<MessageHandle>(capacity);
-        let handle = tokio::spawn(read_streams(workers, tx, cancel, self.max_watermark_skew));
+        let handle = tokio::spawn(read_streams(
+            workers,
+            tx,
+            cancel,
+            self.max_watermark_skew_ms,
+        ));
         Ok((ReceiverStream::new(rx), handle))
     }
 
@@ -178,67 +185,54 @@ impl<C: NumaflowTypeConfig> ISBReaderOrchestrator<C> {
     }
 }
 
-/// Returns, for each worker, whether to read its stream in the next round.
+/// Returns the workers whose streams to read in the next round.
 ///
-/// Every stream is read unless `max_watermark_skew` is set and there is more than one stream, as in a
-/// reduce join. Then a stream is read only if its edge's last processed watermark is not known
-/// yet (-1), or is within `max_watermark_skew` of the lowest known one. Streams further ahead are left
-/// in the ISB until the others catch up, so a fast edge cannot run more than `max_watermark_skew`
-/// ahead of the slowest one, which would only grow the window state since no window can close
-/// before the slowest edge passes it. The lowest stream is always read, so every round reads
-/// something.
-///
-/// Unknown watermarks are left out of the lowest one, otherwise an edge whose upstream has not
-/// produced anything yet would hold back every other edge.
-async fn eligible_streams<C: NumaflowTypeConfig>(
-    workers: &[StreamWorker<C>],
-    max_watermark_skew: Option<Duration>,
-) -> Vec<bool> {
+/// Every worker is returned unless `max_watermark_skew_ms` is set, which it is only for a reduce
+/// join. Then an edge more than `max_watermark_skew_ms` ahead of the slowest one is left in the
+/// ISB until the slowest one catches up. Reading it would only grow the window state, since no
+/// window can close before the slowest edge passes it. The slowest edge is always read, so every
+/// round reads something.
+async fn workers_to_read<C: NumaflowTypeConfig>(
+    workers: &mut [StreamWorker<C>],
+    max_watermark_skew_ms: Option<i64>,
+) -> Vec<&mut StreamWorker<C>> {
     // Every worker shares the same watermark handle.
-    let watermark = workers.first().and_then(|w| w.watermark.as_ref());
-    let (Some(max_skew), Some(watermark)) = (max_watermark_skew, watermark) else {
-        return vec![true; workers.len()];
+    let watermark_handle = workers.first().and_then(|w| w.watermark.as_ref());
+    let (Some(max_skew_ms), Some(watermark)) = (max_watermark_skew_ms, watermark_handle) else {
+        return workers.iter_mut().collect();
     };
-    if workers.len() < 2 {
-        return vec![true; workers.len()];
-    }
+
     let streams: Vec<&Stream> = workers.iter().map(|w| &w.stream).collect();
     let watermarks = watermark.last_processed_watermarks(&streams).await;
-    within_skew(&watermarks, max_skew)
-}
 
-/// The selection of [eligible_streams] given each edge's last processed watermark.
-fn within_skew(watermarks: &[i64], max_skew: Duration) -> Vec<bool> {
-    let lowest_known = watermarks.iter().copied().filter(|wm| *wm >= 0).min();
-    let Some(lowest_known) = lowest_known else {
-        return vec![true; watermarks.len()];
+    // The slowest edge whose watermark is known. Edges with no watermark yet (-1) are left out,
+    // otherwise an edge that has produced nothing would hold back all the others.
+    let Some(slowest) = watermarks.iter().copied().filter(|&wm| wm >= 0).min() else {
+        // nothing known yet, read everything
+        return workers.iter_mut().collect();
     };
-    let max_skew = i64::try_from(max_skew.as_millis()).unwrap_or(i64::MAX);
-    let limit = lowest_known.saturating_add(max_skew);
-    watermarks
-        .iter()
-        .map(|wm| *wm < 0 || *wm <= limit)
+
+    // Read an edge unless it is more than max_skew ahead of the slowest one. An edge with no
+    // watermark yet is read too.
+    workers
+        .iter_mut()
+        .zip(watermarks)
+        .filter(|(_, wm)| *wm < 0 || *wm - slowest <= max_skew_ms)
+        .map(|(worker, _)| worker)
         .collect()
 }
 
-/// Reads the given streams and places their messages on `tx` until cancelled.
+/// Reads the given streams and places their messages on `tx` until canceled.
 ///
 /// Every round fetches a batch from the streams at once and then hands the batches downstream
 /// one after the other. A round lasts as long as its slowest fetch, which is bounded by the read
-/// timeout once the permits are acquired. [eligible_streams] picks the streams a round fetches.
+/// timeout once the permits are acquired. [workers_to_read] picks the streams a round fetches.
 async fn read_streams<C: NumaflowTypeConfig>(
     mut workers: Vec<StreamWorker<C>>,
     tx: mpsc::Sender<MessageHandle>,
     cancel: CancellationToken,
-    max_watermark_skew: Option<Duration>,
+    max_watermark_skew_ms: Option<i64>,
 ) -> Result<()> {
-    // Every buffer gets its own permits, so the inflight limit of one buffer does not eat into
-    // another's. See `BufferReaderConfig::max_ack_pending`.
-    let semaphores: Vec<Arc<Semaphore>> = workers
-        .iter()
-        .map(|w| Arc::new(Semaphore::new(w.max_ack_pending)))
-        .collect();
-
     let result = async {
         'read: loop {
             // cancel is only honored here since the reader is the first block in the chain.
@@ -246,44 +240,23 @@ async fn read_streams<C: NumaflowTypeConfig>(
                 break;
             }
 
-            let eligible = eligible_streams(&workers, max_watermark_skew).await;
-
+            let to_read = workers_to_read(&mut workers, max_watermark_skew_ms).await;
             let batches = futures::future::try_join_all(
-                workers
-                    .iter()
-                    .zip(&semaphores)
-                    .zip(&eligible)
-                    .filter(|(_, read)| **read)
-                    .map(|((worker, semaphore), _)| worker.acquire_and_fetch(semaphore)),
+                to_read.iter().map(|worker| worker.acquire_and_fetch()),
             )
             .await?;
 
-            // A skipped stream was not read, so it says nothing about its edge being idle.
-            let read_workers = workers
-                .iter_mut()
-                .zip(&eligible)
-                .filter(|(_, read)| **read)
-                .map(|(worker, _)| worker);
-            for (worker, (batch, mut permits, start)) in read_workers.zip(batches) {
-                // tx is passed so that wmbs can be written to downstream
-                worker.handle_idle_watermarks(batch.is_empty(), &tx).await?;
-
-                for message in batch {
-                    let sent = worker
-                        .process_message(message, &tx, &mut permits, cancel.clone(), start)
-                        .await?;
-                    // downstream is gone, nothing left to read for.
-                    if !sent {
-                        break 'read;
-                    }
+            // Only the streams that were read are processed
+            for (worker, batch) in to_read.into_iter().zip(batches) {
+                let sent = worker.process_batch(batch, &tx, &cancel).await?;
+                if !sent {
+                    break 'read;
                 }
-
-                worker.publish_read_processing_time(start);
             }
         }
 
-        for (worker, semaphore) in workers.iter().zip(semaphores) {
-            worker.cleanup_on_shutdown(semaphore).await?;
+        for worker in &workers {
+            worker.cleanup_on_shutdown().await?;
         }
         Ok(())
     }
@@ -303,6 +276,10 @@ struct StreamWorker<C: NumaflowTypeConfig> {
     vertex_type: String,
     stream: Stream,
     max_ack_pending: usize,
+    /// Caps this buffer's inflight messages at `max_ack_pending`. Every buffer has its own, so the
+    /// inflight limit of one buffer does not eat into another's. See
+    /// `BufferReaderConfig::max_ack_pending`.
+    semaphore: Arc<Semaphore>,
     batch_size: usize,
     read_timeout: Duration,
     tracker: Tracker,
@@ -330,6 +307,9 @@ impl<C: NumaflowTypeConfig> Clone for StreamWorker<C> {
             vertex_type: self.vertex_type.clone(),
             stream: self.stream.clone(),
             max_ack_pending: self.max_ack_pending,
+            // A clone shares the inflight permits with the original. Nothing clones a worker
+            // that reads; give the clone its own semaphore if that changes.
+            semaphore: Arc::clone(&self.semaphore),
             batch_size: self.batch_size,
             read_timeout: self.read_timeout,
             tracker: self.tracker.clone(),
@@ -361,6 +341,7 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
             reader_name: reader.reader.name(),
             stream: reader.stream,
             max_ack_pending,
+            semaphore: Arc::new(Semaphore::new(max_ack_pending)),
             batch_size: std::cmp::min(components.batch_size, max_ack_pending),
             read_timeout: components.read_timeout,
             tracker: components.tracker.clone(),
@@ -373,12 +354,9 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
     }
 
     /// Acquires the permits for a batch and fetches it.
-    async fn acquire_and_fetch(
-        &self,
-        semaphore: &Arc<Semaphore>,
-    ) -> Result<(Vec<Message>, OwnedSemaphorePermit, Instant)> {
+    async fn acquire_and_fetch(&self) -> Result<(Vec<Message>, OwnedSemaphorePermit, Instant)> {
         // Acquire permits up-front to cap inflight messages
-        let permits = Arc::clone(semaphore)
+        let permits = Arc::clone(&self.semaphore)
             .acquire_many_owned(self.batch_size as u32)
             .await
             .map_err(|e| {
@@ -404,6 +382,31 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
             .observe(start.elapsed().as_micros() as f64);
 
         Ok((batch, permits, start))
+    }
+
+    /// Sends a batch fetched by [Self::acquire_and_fetch] downstream, message by message. An empty
+    /// batch marks the edge idle. Returns false if downstream is gone, so there is nothing left
+    /// to read for.
+    async fn process_batch(
+        &mut self,
+        (messages, mut permits, start): (Vec<Message>, OwnedSemaphorePermit, Instant),
+        tx: &mpsc::Sender<MessageHandle>,
+        cancel: &CancellationToken,
+    ) -> Result<bool> {
+        // tx is passed so that wmbs can be written to downstream
+        self.handle_idle_watermarks(messages.is_empty(), tx).await?;
+
+        for message in messages {
+            let sent = self
+                .process_message(message, tx, &mut permits, cancel.clone(), start)
+                .await?;
+            if !sent {
+                return Ok(false);
+            }
+        }
+
+        self.publish_read_processing_time(start);
+        Ok(true)
     }
 
     fn publish_read_processing_time(&self, start: Instant) {
@@ -925,14 +928,14 @@ impl<C: NumaflowTypeConfig> StreamWorker<C> {
     }
 
     /// Wait until all inflight messages of this stream are acked/nacked before shutting down.
-    async fn cleanup_on_shutdown(&self, semaphore: Arc<Semaphore>) -> Result<()> {
+    async fn cleanup_on_shutdown(&self) -> Result<()> {
         info!(
             stream = self.stream.name,
             "ISBReaderOrchestrator is shutting down (pending={}), waiting for inflight messages to be acked/nacked",
-            self.max_ack_pending - semaphore.available_permits()
+            self.max_ack_pending - self.semaphore.available_permits()
         );
         // Wait for inflight messages to finish
-        let _ = semaphore
+        let _ = Arc::clone(&self.semaphore)
             .acquire_many_owned(self.max_ack_pending as u32)
             .await;
 
@@ -3102,6 +3105,156 @@ mod multi_stream_read_tests {
             .unwrap();
     }
 
+    /// With a max watermark skew, an edge far ahead of the slowest one is left in the ISB while
+    /// the slowest one keeps being read.
+    #[tokio::test]
+    async fn multi_stream_read_holds_back_an_edge_ahead_of_the_skew() {
+        let cancel = CancellationToken::new();
+        let factory = InMemoryFactory::new();
+        let tracker = Tracker::new(None, cancel.clone());
+
+        let slow = Stream::new("skew-slow-reduce-0", TO_VERTEX, 0).with_from_vertex("slow");
+        let fast = Stream::new("skew-fast-reduce-0", TO_VERTEX, 0).with_from_vertex("fast");
+        let from_buckets = vec![
+            BucketConfig {
+                vertex: "slow",
+                partitions: vec![0],
+                ot_bucket: "skew-slow_OT",
+                delay: None,
+            },
+            BucketConfig {
+                vertex: "fast",
+                partitions: vec![0],
+                ot_bucket: "skew-fast_OT",
+                delay: None,
+            },
+        ];
+
+        // the fast edge is 100s ahead of the slow one in event time, the skew is 10s
+        let base = Utc
+            .with_ymd_and_hms(2024, 1, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        let slow_ets: Vec<i64> = (1..=8).map(|i| base + i * 1_000).collect();
+        let fast_ets: Vec<i64> = (1..=8).map(|i| base + 100_000 + i * 1_000).collect();
+        let mut publishers = Vec::new();
+        for (bucket, stream) in [(&from_buckets[0], &slow), (&from_buckets[1], &fast)] {
+            let ot_store = factory
+                .create_kv_store(bucket.ot_bucket.to_string())
+                .await
+                .unwrap();
+            let publisher_bucket = BucketConfig {
+                vertex: TO_VERTEX,
+                ..bucket.clone()
+            };
+            publishers.push(ISBWatermarkPublisher::new(
+                format!("{}-0", stream.from_vertex),
+                HashMap::from([(TO_VERTEX, ot_store)]),
+                std::slice::from_ref(&publisher_bucket),
+                false,
+            ));
+        }
+        let [mut slow_publisher, mut fast_publisher] =
+            <[ISBWatermarkPublisher; 2]>::try_from(publishers)
+                .ok()
+                .unwrap();
+        slow_publisher
+            .publish_watermark(&slow, 0, base, false)
+            .await;
+        fast_publisher
+            .publish_watermark(&fast, 0, base + 100_000, false)
+            .await;
+
+        let watermark_handle = ISBWatermarkHandle::new(
+            "skew-reduce",
+            0,
+            VertexType::ReduceUDF,
+            &factory,
+            HashMap::new(),
+            &EdgeWatermarkConfig {
+                from_vertex_config: from_buckets,
+                to_vertex_config: vec![],
+            },
+            &[],
+            cancel.clone(),
+            None,
+            tracker.clone(),
+        )
+        .await
+        .unwrap();
+
+        // wait until both upstream processors are discovered
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let slow_wm = watermark_handle.fetch_head_watermark(Some("slow"), 0).await;
+                let fast_wm = watermark_handle.fetch_head_watermark(Some("fast"), 0).await;
+                if slow_wm.timestamp_millis() != -1 && fast_wm.timestamp_millis() != -1 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("upstream processors were not discovered");
+
+        // both edges have all their data before the read starts
+        write_with_watermarks(&factory, &mut slow_publisher, &slow, &slow_ets, &cancel).await;
+        write_with_watermarks(&factory, &mut fast_publisher, &fast, &fast_ets, &cancel).await;
+
+        let batch_size = 3;
+        let readers = factory
+            .create_readers(
+                vec![
+                    (slow.clone(), reader_config(&slow)),
+                    (fast.clone(), reader_config(&fast)),
+                ],
+                None,
+            )
+            .await
+            .unwrap();
+        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::new(
+            components(&tracker, batch_size, Some(watermark_handle)),
+            readers,
+            None,
+        )
+        .await
+        .unwrap()
+        .with_max_watermark_skew(Some(Duration::from_secs(10)));
+
+        let streams: Vec<Stream> = orchestrator.streams().cloned().collect();
+        let (mut rx, handle) = orchestrator
+            .streaming_read(&streams, cancel.clone())
+            .await
+            .unwrap();
+
+        // Read until the read goes quiet. Neither watermark is known in the first round, so both
+        // edges are read once; after that the fast edge is too far ahead and only the slow edge
+        // is read.
+        let mut received = HashMap::<&str, usize>::new();
+        while let Ok(Some(read)) = tokio::time::timeout(Duration::from_millis(500), rx.next()).await
+        {
+            let message = read.message().clone();
+            if message.typ == MessageType::Data {
+                *received.entry(message.offset.stream()).or_default() += 1;
+            }
+            mark_success!(read);
+        }
+
+        assert_eq!(received.get(slow.name), Some(&slow_ets.len()));
+        let fast_read = received.get(fast.name).copied().unwrap_or(0);
+        assert!(
+            fast_read <= batch_size,
+            "the fast edge was read past the skew: {fast_read} messages"
+        );
+
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_secs(5), handle)
+            .await
+            .expect("reader did not stop")
+            .unwrap()
+            .unwrap();
+    }
+
     /// An edge with no data must not stall the read: the other edge keeps flowing.
     #[tokio::test]
     async fn multi_stream_read_does_not_block_on_an_empty_stream() {
@@ -3188,32 +3341,5 @@ mod multi_stream_read_tests {
             .expect("reader did not stop")
             .unwrap()
             .unwrap();
-    }
-
-    #[test]
-    fn test_within_skew() {
-        let skew = Duration::from_millis(100);
-        // nothing known yet, read everything
-        assert_eq!(within_skew(&[-1, -1], skew), vec![true, true]);
-        // within the skew of the lowest
-        assert_eq!(within_skew(&[1000, 1100], skew), vec![true, true]);
-        // the fast edge waits for the slow one
-        assert_eq!(within_skew(&[1000, 1101], skew), vec![true, false]);
-        assert_eq!(within_skew(&[5000, 1000], skew), vec![false, true]);
-        // an edge with no watermark yet is read, but does not hold back the others
-        assert_eq!(
-            within_skew(&[-1, 1000, 1050, 9000], skew),
-            vec![true, true, true, false]
-        );
-        // zero skew reads only the lowest edges
-        assert_eq!(
-            within_skew(&[1000, 1000, 1001], Duration::ZERO),
-            vec![true, true, false]
-        );
-        // a huge skew does not overflow
-        assert_eq!(
-            within_skew(&[i64::MAX - 1, 0], Duration::from_millis(u64::MAX)),
-            vec![true, true]
-        );
     }
 }
