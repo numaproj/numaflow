@@ -37,12 +37,15 @@ const BETA_SELECTION: PodViewStateOptions = {
   defaultContainer: "numa",
 };
 
+const DEFAULT_READ_TIMEOUT = "100ms";
+
 export interface PodViewNextProps extends PodsProps {
   /** Daemon processing rates and pendings: one object for MonoVertex, a map by vertex for pipelines. */
   vertexMetrics?: any;
   buffers?: BufferInfo[];
   recentErrorCount?: number;
   vertexSpec?: any;
+  pipelineSpec?: any;
 }
 
 /** failingContainer prefers a container that is not Running, then the one with the most restarts. */
@@ -78,8 +81,17 @@ export function PodViewNext(props: PodViewNextProps) {
   } = usePodViewState(props, { ...BETA_SELECTION, active });
   const { openMetrics, openVertexTab } = useContext(VertexDetailsContext);
   const [filter, setFilter] = useState<PodFleetFilter>("all");
-  const { namespaceId, pipelineId, vertexId, type, vertexMetrics, buffers, recentErrorCount, vertexSpec } =
-    props;
+  const {
+    namespaceId,
+    pipelineId,
+    vertexId,
+    type,
+    vertexMetrics,
+    buffers,
+    recentErrorCount,
+    vertexSpec,
+    pipelineSpec,
+  } = props;
   const { queries, series, health, scaleStatus, watermarkEdges, metricsEnabled, now } =
     useVertexHealthData({ namespaceId, pipelineId, vertexId, type, active });
 
@@ -124,6 +136,10 @@ export function PodViewNext(props: PodViewNextProps) {
         scale: vertexSpec?.scale,
         fleetItems,
         recentErrorCount,
+        readTimeout:
+          vertexSpec?.limits?.readTimeout ??
+          pipelineSpec?.limits?.readTimeout ??
+          DEFAULT_READ_TIMEOUT,
       }),
     [
       buffers,
@@ -140,6 +156,7 @@ export function PodViewNext(props: PodViewNextProps) {
       type,
       vertexId,
       vertexSpec,
+      pipelineSpec,
       watermarkEdges,
     ]
   );

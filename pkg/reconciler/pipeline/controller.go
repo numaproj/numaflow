@@ -298,7 +298,7 @@ func (r *pipelineReconciler) reconcileFixedResources(ctx context.Context, pl *df
 	oldBuckets := make(map[string]string)
 	newBuckets := make(map[string]string)
 	for _, v := range existingObjs {
-		for _, b := range v.OwnedBuffers() {
+		for _, b := range v.GetToBuffers() {
 			oldBuffers[b] = b
 		}
 		for _, b := range v.GetFromBuckets() {
@@ -682,6 +682,15 @@ func buildVertices(pl *dfv1.Pipeline, log *zap.SugaredLogger) map[string]dfv1.Ve
 			}
 			vCopy.Limits.Concurrency = ptr.To[uint64](1)
 		}
+		// A Reduce or ordered Map/Sink vertex runs one replica per partition. When its partitions
+		// come from its incoming edges rather than the vertex, set them on the vertex, so that
+		// the vertex knows its own partition count (e.g. to create one PVC per partition).
+		// Only set it when it differs from the default, so existing vertex specs do not change.
+		if v.Partitions == nil && (v.IsReduceUDF() || (vCopy.IsOrdered() && (vCopy.IsMapUDF() || vCopy.IsASink()))) {
+			if n := pl.NumOfPartitions(v.Name); n > 1 {
+				vCopy.Partitions = ptr.To[int32](int32(n))
+			}
+		}
 		replicas := int32(1)
 		// If the desired phase is paused, or we are in the middle of pausing we should not start any vertex replicas
 		if isLifecycleChange(pl) {
@@ -809,17 +818,22 @@ func mergeLimits(plLimits dfv1.PipelineLimits, vLimits *dfv1.VertexLimits) dfv1.
 	if result.Concurrency == nil {
 		result.Concurrency = plLimits.Concurrency
 	}
-	if result.RateLimit != nil && result.RateLimit.Max == nil {
-		result.RateLimit.Max = plLimits.RateLimit.Max
-	}
-	if result.RateLimit != nil && result.RateLimit.Min == nil {
-		result.RateLimit.Min = plLimits.RateLimit.Min
-	}
-	if result.RateLimit != nil && result.RateLimit.RampUpDuration == nil {
-		result.RateLimit.RampUpDuration = plLimits.RateLimit.RampUpDuration
-	}
-	if result.RateLimit != nil && result.RateLimit.RateLimiterStore == nil {
-		result.RateLimit.RateLimiterStore = plLimits.RateLimit.RateLimiterStore
+	// Fill the fields not set on the vertex rate limit from the pipeline rate limit, if any.
+	// Copy it first so that the vertex spec in the pipeline is not changed.
+	if result.RateLimit != nil && plLimits.RateLimit != nil {
+		result.RateLimit = result.RateLimit.DeepCopy()
+		if result.RateLimit.Max == nil {
+			result.RateLimit.Max = plLimits.RateLimit.Max
+		}
+		if result.RateLimit.Min == nil {
+			result.RateLimit.Min = plLimits.RateLimit.Min
+		}
+		if result.RateLimit.RampUpDuration == nil {
+			result.RateLimit.RampUpDuration = plLimits.RateLimit.RampUpDuration
+		}
+		if result.RateLimit.RateLimiterStore == nil {
+			result.RateLimit.RateLimiterStore = plLimits.RateLimit.RateLimiterStore
+		}
 	}
 	return result
 }
@@ -854,15 +868,16 @@ func copyEdges(pl *dfv1.Pipeline, edges []dfv1.Edge) []dfv1.CombinedEdge {
 		vTo := pl.GetVertex(e.To)
 		fromVertexLimits := mergeLimits(pl.GetPipelineLimits(), vFrom.Limits)
 		toVertexLimits := mergeLimits(pl.GetPipelineLimits(), vTo.Limits)
+		// Resolve the partitions of the edge, so that the vertex reads and writes the right
+		// number of partitions without knowing the defaulting rules.
+		e.Partitions = ptr.To[int32](int32(pl.GetEdgePartitionCount(e)))
 		combinedEdge := dfv1.CombinedEdge{
-			Edge:                     e,
-			FromVertexType:           vFrom.GetVertexType(),
-			FromVertexPartitionCount: ptr.To[int32](int32(vFrom.GetPartitionCount())),
-			FromVertexLimits:         &fromVertexLimits,
-			ToVertexLimits:           &toVertexLimits,
-			ToVertexType:             vTo.GetVertexType(),
-			ToVertexPartitionCount:   ptr.To[int32](int32(vTo.GetPartitionCount())),
-			ToVertexOrdered:          getOrderedConfig(pl, vTo),
+			Edge:             e,
+			FromVertexType:   vFrom.GetVertexType(),
+			FromVertexLimits: &fromVertexLimits,
+			ToVertexLimits:   &toVertexLimits,
+			ToVertexType:     vTo.GetVertexType(),
+			ToVertexOrdered:  getOrderedConfig(pl, vTo),
 		}
 		result = append(result, combinedEdge)
 	}

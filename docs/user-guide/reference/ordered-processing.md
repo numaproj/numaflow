@@ -44,6 +44,8 @@ When ordered processing is enabled for a Map or Sink vertex:
 - Autoscaling is disabled for that vertex - you must not set `scale.min` or `scale.max`.
 - Messages are routed to partitions by hashing their keys, ensuring all messages with the same key go to the same pod,
   preserving their arrival order.
+- All the incoming edges of the vertex must have the same partition count. If an edge sets its own
+  [`partitions`](multi-partition.md#edge-partitions), it must match the other edges and the `partitions` of the vertex.
 
 
 ## Pipeline Specification
@@ -117,8 +119,11 @@ case.
 - **Key-based routing**: ordering is guaranteed per key. Messages with different keys may still be interleaved across
   partitions. Ensure your UDF or SDK sets meaningful message keys to leverage per-key ordering.
 - **In-flight cap is forced to 1**: when ordered processing is enabled on a Map or Sink vertex, the controller
-  automatically sets `limits.concurrency = 1` so each pod processes one message at a time. You don't need to set
-  `concurrency` or `readBatchSize` yourself — any explicit `concurrency` you set is overridden for ordered vertices.
+  automatically sets `limits.concurrency = 1`. `concurrency` applies per buffer, so this means one in-flight message
+  **per partition** - which is the unit ordering is guaranteed in. A pod joining `E` input edges reads `E` buffers and
+  so holds up to `E` messages in flight, one per source. You don't need to set `concurrency` or `readBatchSize`
+  yourself - any explicit `concurrency` you set is overridden for ordered vertices. See
+  [Multiple partitions and joins](pipeline-tuning.md#multiple-partitions-and-joins).
 - **Throughput trade-off**: ordered processing limits parallelism within a partition. Consider the number of partitions
   carefully to balance ordering guarantees with throughput requirements.
 - **Join vertices (multiple input edges)**: When a vertex receives messages from multiple upstream vertices
@@ -199,8 +204,8 @@ spec:
 In the example above:
 
 - `ordered.enabled: true` enables order-preserving processing pipeline-wide.
-- For each ordered Map/Sink vertex the controller automatically forces `limits.concurrency = 1` so each pod processes
-  one message at a time, which is essential for strict in-order guarantees.
+- For each ordered Map/Sink vertex the controller automatically forces `limits.concurrency = 1`, giving one in-flight
+  message per partition, which is essential for strict in-order guarantees.
 - The `cat` (Map) and `out` (Sink) vertices each have `partitions: 3`, so they will run with exactly 3 replicas.
 - Source vertices (`in-1`, `in-2`) always preserve input order and require no extra configuration.
 - Because `in-1` and `in-2` both feed into `cat` (a join), messages from the two sources are interleaved at `cat`.

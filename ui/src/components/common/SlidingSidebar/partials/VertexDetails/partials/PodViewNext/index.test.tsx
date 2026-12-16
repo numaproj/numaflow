@@ -291,6 +291,57 @@ describe("PodViewNext", () => {
       presets: { duration: "10m" },
     });
   });
+
+  it("resolves readTimeout with vertex -> pipeline -> default fallback", async () => {
+    const queries = {
+      p99: { metric_name: "forwarder_processing_time_bucket" },
+      stageRead: { metric_name: "forwarder_read_time_bucket" },
+    } as any;
+    const series = { p99: [1_004_000], stageRead: [1_001_000] };
+    mockUseVertexHealthData.mockReturnValue({
+      queries,
+      series,
+      metricsEnabled: true,
+      now: Date.now(),
+    });
+
+    const { rerender } = render(
+      <PodViewNext
+        namespaceId="default"
+        pipelineId="pipeline"
+        vertexId="vertex"
+        type="udf"
+        vertexSpec={{ limits: { readTimeout: "500ms" } }}
+        pipelineSpec={{ limits: { readTimeout: "2s" } }}
+      />
+    );
+    fireEvent.mouseOver(screen.getByTestId("vertex-health-card-latency"));
+    expect(await screen.findByText(/waiting up to 500ms for a batch to fill/)).toBeInTheDocument();
+
+    rerender(
+      <PodViewNext
+        namespaceId="default"
+        pipelineId="pipeline"
+        vertexId="vertex"
+        type="udf"
+        vertexSpec={{}}
+        pipelineSpec={{ limits: { readTimeout: "2s" } }}
+      />
+    );
+    expect(await screen.findByText(/waiting up to 2s for a batch to fill/)).toBeInTheDocument();
+
+    rerender(
+      <PodViewNext
+        namespaceId="default"
+        pipelineId="pipeline"
+        vertexId="vertex"
+        type="udf"
+        vertexSpec={{}}
+        pipelineSpec={{}}
+      />
+    );
+    expect(await screen.findByText(/waiting up to 100ms for a batch to fill/)).toBeInTheDocument();
+  });
 });
 
 describe("failingContainer", () => {

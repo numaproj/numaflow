@@ -1054,8 +1054,11 @@ List of customized sidecar containers belonging to the pod.
 <em>(Optional)</em>
 <p>
 
-Number of partitions of the vertex owned buffers. It applies to udf and
-sink vertices only.
+Number of partitions (buffers) of each incoming edge of the vertex. It
+is the default for each incoming edge, and an edge can override it with
+its own “partitions”. For a Reduce vertex, or a Map or Sink vertex with
+ordered processing, it is also the number of replicas. It applies to udf
+and sink vertices only.
 </p>
 
 </td>
@@ -1634,11 +1637,11 @@ CombinedEdge
 <p>
 
 CombinedEdge is a combination of Edge and some other properties such as
-vertex type, partitions, limits. It’s used to decorate the fromEdges and
-toEdges of the generated Vertex objects, so that in the vertex pod, it
-knows the properties of the connected vertices, for example, how many
-partitioned buffers I should write to, what is the write buffer length,
-etc.
+vertex type and limits. It’s used to decorate the fromEdges and toEdges
+of the generated Vertex objects, so that in the vertex pod, it knows the
+properties of the connected vertices, for example, what is the write
+buffer length, etc. The partitions of the edge are resolved by the
+controller and set in the inline Edge.
 </p>
 
 </p>
@@ -1708,26 +1711,6 @@ From vertex type.
 
 <td>
 
-<code>fromVertexPartitionCount</code></br> <em> int32 </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-The number of partitions of the from vertex, if not provided, the
-default value is set to “1”.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
 <code>fromVertexLimits</code></br> <em>
 <a href="#numaflow.numaproj.io/v1alpha1.VertexLimits"> VertexLimits </a>
 </em>
@@ -1754,26 +1737,6 @@ default value is set to “1”.
 <p>
 
 To vertex type.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>toVertexPartitionCount</code></br> <em> int32 </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-The number of partitions of the to vertex, if not provided, the default
-value is set to “1”.
 </p>
 
 </td>
@@ -2771,6 +2734,30 @@ OnFull specifies the behaviour for the write actions when the inter step
 buffer is full. There are currently two options, retryUntilSuccess and
 discardLatest. if not provided, the default value is set to
 “retryUntilSuccess”
+</p>
+
+</td>
+
+</tr>
+
+<tr>
+
+<td>
+
+<code>partitions</code></br> <em> int32 </em>
+</td>
+
+<td>
+
+<em>(Optional)</em>
+<p>
+
+Number of partitions of this edge, i.e. the number of buffers on the
+edge. Each buffer is backed by a separate stream in the ISB. If not set,
+it defaults to the “partitions” of the “to” vertex, or 1 if that is not
+set either. Every incoming edge of a Reduce vertex, or of a Map or Sink
+vertex with ordered processing, must resolve to the same partition
+count. It is always 1 when the “to” vertex is a non-keyed Reduce.
 </p>
 
 </td>
@@ -8631,7 +8618,8 @@ Read batch size for all the vertices in the pipeline, can be overridden
 by the vertex’s limit settings. ReadBatchSize controls only how many
 messages are fetched in a single read call from the source/buffer; it is
 not a cap on how many messages may be in-flight (use
-<code>concurrency</code> for that).
+<code>concurrency</code> for that). It applies per buffer, so a pod
+reading several buffers issues a read of this size against each.
 </p>
 
 </td>
@@ -8741,13 +8729,17 @@ RateLimit.
 <p>
 
 Concurrency defines the maximum number of messages that can be actively
-in-flight (read but not yet acknowledged) at any given time across each
-vertex of the pipeline. With read-ahead enabled, the data plane keeps
-reading new batches from the source/buffer until the number of in-flight
-messages reaches <code>concurrency</code>; once that ceiling is hit, one
-more batch may be pre-fetched and held ready so that completed messages
-can be replaced immediately. Therefore the maximum in-flight count per
-vertex is at most <code>concurrency + readBatchSize</code>.
+in-flight (read but not yet acknowledged) at any given time, per buffer
+read by a pod. With read-ahead enabled, the data plane keeps reading new
+batches from the source/buffer until the number of in-flight messages
+reaches <code>concurrency</code>; once that ceiling is hit, one more
+batch may be pre-fetched and held ready so that completed messages can
+be replaced immediately. Therefore the maximum in-flight count per
+buffer is at most <code>concurrency + readBatchSize</code>. This budget
+is per buffer, not per vertex: buffers are owned by edges, so a pod’s
+total in-flight ceiling is <code>concurrency</code> times the number of
+buffers it reads (one per partition per incoming edge). A Map vertex
+with 3 partitions joining 2 incoming edges reads 6 buffers.
 <code>readBatchSize</code> controls only the size of an individual read;
 <code>concurrency</code> controls how many messages can be processed in
 parallel. By default, read-ahead is disabled on source vertices (so
@@ -15060,7 +15052,8 @@ Read batch size from the source or buffer. It overrides the settings
 from pipeline limits. ReadBatchSize controls only how many messages are
 fetched in a single read call from the source/buffer; it is not a cap on
 how many messages may be in-flight (use <code>concurrency</code> for
-that).
+that). It applies per buffer, so a pod reading several buffers issues a
+read of this size against each.
 </p>
 
 </td>
@@ -15167,20 +15160,26 @@ is not applied to Source vertices.
 <p>
 
 Concurrency defines the maximum number of messages that can be actively
-in-flight (read but not yet acknowledged) at any given time. With
-read-ahead enabled, the data plane keeps reading new batches from the
-source/buffer until the number of in-flight messages reaches
-<code>concurrency</code>; once that ceiling is hit, one more batch may
-be pre-fetched and held ready so that completed messages can be replaced
-immediately. Therefore the maximum in-flight count is at most
-<code>concurrency + readBatchSize</code>. <code>readBatchSize</code>
-controls only the size of an individual read; <code>concurrency</code>
-controls how many messages can be processed in parallel. It overrides
-the settings from pipeline limits. By default, read-ahead is disabled on
-source vertices and enabled on Map/Sink/Reduce vertices. To force
-strictly sequential processing, set <code>concurrency</code> to 1 and
-disable read-ahead via the <code>NUMAFLOW_READ_AHEAD</code> environment
-variable on the vertex’s container template.
+in-flight (read but not yet acknowledged) at any given time, per buffer
+read by a pod. With read-ahead enabled, the data plane keeps reading new
+batches from the source/buffer until the number of in-flight messages
+reaches <code>concurrency</code>; once that ceiling is hit, one more
+batch may be pre-fetched and held ready so that completed messages can
+be replaced immediately. Therefore the maximum in-flight count per
+buffer is at most <code>concurrency + readBatchSize</code>. This budget
+is per buffer, not per vertex: buffers are owned by edges, so a pod’s
+total in-flight ceiling is <code>concurrency</code> times the number of
+buffers it reads (one per partition per incoming edge). For an ordered
+Map/Sink vertex the controller forces <code>concurrency</code> to 1,
+which means one in-flight message per partition, the unit ordering is
+guaranteed in. <code>readBatchSize</code> controls only the size of an
+individual read; <code>concurrency</code> controls how many messages can
+be processed in parallel. It overrides the settings from pipeline
+limits. By default, read-ahead is disabled on source vertices and
+enabled on Map/Sink/Reduce vertices. To force strictly sequential
+processing, set <code>concurrency</code> to 1 and disable read-ahead via
+the <code>NUMAFLOW_READ_AHEAD</code> environment variable on the
+vertex’s container template.
 </p>
 
 </td>

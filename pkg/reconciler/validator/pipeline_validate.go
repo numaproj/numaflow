@@ -157,6 +157,12 @@ func ValidatePipeline(pl *dfv1.Pipeline) error {
 		return err
 	}
 
+	if pl.Spec.Limits != nil {
+		if err := validateRateLimit(pl.Spec.Limits.RateLimit); err != nil {
+			return fmt.Errorf("invalid pipeline limits: %w", err)
+		}
+	}
+
 	for _, v := range pl.Spec.Vertices {
 		if err := validateVertex(v); err != nil {
 			return err
@@ -179,6 +185,70 @@ func ValidatePipeline(pl *dfv1.Pipeline) error {
 		return err
 	}
 
+	if err := validateEdgePartitions(*pl); err != nil {
+		return err
+	}
+
+	if err := validateBufferNameLength(*pl); err != nil {
+		return err
+	}
+
+	if err := validateUniqueBufferNames(*pl); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validateUniqueBufferNames rejects a pipeline in which two edges generate the same
+// buffer name or the same watermark bucket name. Both join the vertex names with "-",
+// and vertex names can contain "-", so edges such as "a" -> "b-c" and "a-b" -> "c"
+// would otherwise silently share one JetStream stream and mix their data. Buffers and
+// buckets are separate JetStream resources, so each is only checked against its own kind.
+func validateUniqueBufferNames(pl dfv1.Pipeline) error {
+	bufferOwners := make(map[string]dfv1.Edge)
+	bucketOwners := make(map[string]dfv1.Edge)
+	claim := func(owners map[string]dfv1.Edge, kind, name string, e dfv1.Edge) error {
+		if other, ok := owners[name]; ok {
+			return fmt.Errorf("edges %q -> %q and %q -> %q both generate the %s name %q; rename a vertex so the names differ", other.From, other.To, e.From, e.To, kind, name)
+		}
+		owners[name] = e
+		return nil
+	}
+	for _, e := range pl.ListAllEdges() {
+		for _, b := range dfv1.GenerateBufferNames(pl.Namespace, pl.Name, e.From, e.To, pl.GetEdgePartitionCount(e)) {
+			if err := claim(bufferOwners, "buffer", b, e); err != nil {
+				return err
+			}
+		}
+		if err := claim(bucketOwners, "watermark bucket", dfv1.GenerateEdgeBucketName(pl.Namespace, pl.Name, e.From, e.To), e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateBufferNameLength rejects a pipeline whose edges would generate an ISB
+// buffer name longer than the NATS limit. A buffer name is used verbatim as the
+// JetStream stream name and durable consumer name, so an over-long name fails at
+// buffer-creation time with an opaque NATS error; catching it at admission points
+// at the offending edge instead. Edge-owned names embed both vertex names, so this
+// is reachable with long-but-individually-valid namespace, pipeline, and vertex
+// names.
+func validateBufferNameLength(pl dfv1.Pipeline) error {
+	for _, e := range pl.ListAllEdges() {
+		// Partition index only grows the name by a digit or two; the highest index
+		// is the longest, so checking it covers every partition of the edge.
+		// GetEdgePartitionCount returns 0 for an unknown vertex, so floor the index at 0.
+		lastPartition := pl.GetEdgePartitionCount(e) - 1
+		if lastPartition < 0 {
+			lastPartition = 0
+		}
+		name := dfv1.GenerateBufferName(pl.Namespace, pl.Name, e.From, e.To, lastPartition)
+		if len(name) > dfv1.MaxBufferNameLength {
+			return fmt.Errorf("the generated buffer name %q for edge %q -> %q is %d characters, over the max limit of %d; shorten the namespace, pipeline, or vertex names", name, e.From, e.To, len(name), dfv1.MaxBufferNameLength)
+		}
+	}
 	return nil
 }
 
@@ -219,6 +289,11 @@ func validateVertex(v dfv1.AbstractVertex) error {
 	}
 	if err := validateScaleBounds(v.Scale); err != nil {
 		return fmt.Errorf("vertex %q: %w", v.Name, err)
+	}
+	if v.Limits != nil {
+		if err := validateRateLimit(v.Limits.RateLimit); err != nil {
+			return fmt.Errorf("vertex %q: %w", v.Name, err)
+		}
 	}
 	if v.Partitions != nil {
 		if *v.Partitions < 0 {
@@ -937,6 +1012,51 @@ func validateSQSSink(sqs dfv1.SqsSink) error {
 	}
 
 	return nil
+}
+
+// validateEdgePartitions validates the partitions set on the edges.
+//
+// A Map or Sink vertex without ordered processing reads every partition of every incoming edge,
+// so its incoming edges can have different partition counts. A Reduce vertex, or a Map or Sink
+// vertex with ordered processing, hashes keys to a partition index and runs one replica per
+// partition index, reading that partition on every incoming edge. So all of its incoming edges
+// must have the same partition count, which must match the vertex's partitions if set.
+func validateEdgePartitions(pl dfv1.Pipeline) error {
+	for _, e := range pl.ListAllEdges() {
+		if e.Partitions == nil {
+			continue
+		}
+		if *e.Partitions < 1 {
+			return fmt.Errorf("edge %q -> %q: partitions should not be smaller than 1", e.From, e.To)
+		}
+		if to := pl.GetVertex(e.To); to != nil && *e.Partitions > 1 && to.IsReduceUDF() && !to.UDF.GroupBy.Keyed {
+			return fmt.Errorf("edge %q -> %q: partitions should not > 1 when the to vertex is a non-keyed reduce vertex", e.From, e.To)
+		}
+	}
+	for _, v := range pl.Spec.Vertices {
+		if !v.IsReduceUDF() && !isOrderedMapOrSink(pl, v) {
+			continue
+		}
+		want := pl.NumOfPartitions(v.Name)
+		for _, e := range pl.GetFromEdges(v.Name) {
+			if got := pl.GetEdgePartitionCount(e); got != want {
+				return fmt.Errorf("vertex %q: all the incoming edges of a reduce vertex or a vertex with ordered processing should have the same partitions, edge %q -> %q has %d, expected %d", v.Name, e.From, e.To, got, want)
+			}
+		}
+	}
+	return nil
+}
+
+// isOrderedMapOrSink returns whether ordered processing is enabled for a Map or Sink vertex.
+// The vertex-level config takes precedence over the pipeline-level config.
+func isOrderedMapOrSink(pl dfv1.Pipeline, v dfv1.AbstractVertex) bool {
+	if !v.IsMapUDF() && !v.IsASink() {
+		return false
+	}
+	if v.Ordered != nil {
+		return v.Ordered.Enabled
+	}
+	return pl.Spec.Ordered != nil && pl.Spec.Ordered.Enabled
 }
 
 // validateOrderedProcessing validates the ordered processing configuration.

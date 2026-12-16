@@ -183,6 +183,15 @@ func TestValidateMonoVertex(t *testing.T) {
 		}
 	})
 
+	t.Run("test rate limit with min above max", func(t *testing.T) {
+		testObj := testMvtx.DeepCopy()
+		testObj.Spec.Limits = &dfv1.MonoVertexLimits{
+			RateLimit: &dfv1.RateLimit{Max: ptr.To[uint64](10), Min: ptr.To[uint64](100)},
+		}
+		err := ValidateMonoVertex(testObj)
+		assert.ErrorContains(t, err, "invalid limits: rateLimit min (100) must not be greater than max (10)")
+	})
+
 	t.Run("test omitted cron timezone defaults to UTC", func(t *testing.T) {
 		testObj := testMvtx.DeepCopy()
 		testObj.Spec.Scale.Cron = &dfv1.CronScheduling{

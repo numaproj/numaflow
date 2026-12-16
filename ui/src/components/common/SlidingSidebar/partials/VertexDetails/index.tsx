@@ -87,6 +87,7 @@ export interface VertexDetailsProps {
   pipelineId: string;
   vertexId: string;
   vertexSpecs: any;
+  pipelineSpec?: any;
   vertexMetrics: any;
   buffers?: BufferInfo[] | null;
   type: string;
@@ -128,6 +129,7 @@ export function VertexDetails({
   pipelineId,
   vertexId,
   vertexSpecs,
+  pipelineSpec,
   vertexMetrics,
   buffers,
   type,
@@ -572,6 +574,7 @@ export function VertexDetails({
               buffers={buffers || undefined}
               recentErrorCount={errorsIdentity === vertexIdentity ? errorsCount : 0}
               vertexSpec={vertexSpec}
+              pipelineSpec={pipelineSpec}
             />
           </div>
         </div>

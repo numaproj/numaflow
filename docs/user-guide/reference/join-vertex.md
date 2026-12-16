@@ -8,6 +8,32 @@ Please see the following examples:
 
 - [Join on Map Vertex](https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-map.yaml)
 - [Join on Reduce Vertex](https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-reduce.yaml)
+
+#### Reading the slowest edge first
+
+A Reduce vertex can only close a window once the watermark of every incoming edge has passed the end of the window. When one incoming edge is much faster than the other, reading the fast edge ahead only grows the state of the windows that cannot close yet.
+
+So a Reduce join reads the incoming edges with the lowest watermarks first. In each read, it reads an edge only if its watermark is within a max skew of the lowest watermark across the incoming edges. Edges further ahead are left in their buffers until the slower edges catch up, which also applies back pressure to the upstream of the fast edge. An edge whose watermark is not known yet is always read, so that a source that has not produced anything does not hold back the others. An idle edge does not hold back the others either, because its watermark moves forward with the idle watermark.
+
+The max skew defaults to the window `length` for fixed and sliding windows, and to the `timeout` for session and accumulator windows. It can be changed with environment variables on the Reduce vertex:
+
+| Environment variable | Description |
+|---|---|
+| `NUMAFLOW_REDUCE_JOIN_MAX_SKEW_MS` | The max skew in milliseconds. `0` reads only the edges with the lowest watermark. |
+| `NUMAFLOW_REDUCE_JOIN_LWF_ENABLED` | Set to `false` to read every incoming edge in every read. |
+
+```yaml
+    - name: compute-sum
+      containerTemplate:
+        env:
+          - name: NUMAFLOW_REDUCE_JOIN_MAX_SKEW_MS
+            value: "30000"
+      udf:
+        groupBy:
+          window:
+            fixed:
+              length: 60s
+```
 - [Join on Sink Vertex](https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-sink.yaml)
 - [Cycle to Self](https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-self.yaml)
 - [Cycle to Previous](https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-prev.yaml)

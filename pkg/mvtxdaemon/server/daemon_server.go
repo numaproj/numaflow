@@ -72,11 +72,10 @@ func (ds *daemonServer) Run(ctx context.Context) error {
 
 	// Start listener
 	var conn net.Listener
-	var listerErr error
 	address := fmt.Sprintf(":%d", v1alpha1.MonoVertexDaemonServicePort)
 	conn, err = net.Listen("tcp", address)
 	if err != nil {
-		return fmt.Errorf("failed to listen: %v", listerErr)
+		return fmt.Errorf("failed to listen: %w", err)
 	}
 
 	cer, err := sharedtls.GenerateX509KeyPair()
