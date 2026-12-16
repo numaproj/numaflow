@@ -313,7 +313,7 @@ mod tests {
             wip_ack_interval: Duration::from_millis(5),
             ..Default::default()
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         use crate::pipeline::isb::reader::ISBReaderComponents;
         let reader_components = ISBReaderComponents {
             vertex_type: "test".to_string(),
@@ -445,7 +445,7 @@ mod tests {
             wip_ack_interval: Duration::from_millis(5),
             ..Default::default()
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         use crate::pipeline::isb::reader::ISBReaderComponents;
         let reader_components = ISBReaderComponents {
             vertex_type: "test".to_string(),
@@ -680,7 +680,7 @@ mod tests {
             wip_ack_interval: Duration::from_millis(5),
             ..Default::default()
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         use crate::pipeline::isb::reader::ISBReaderComponents;
         let reader_components = ISBReaderComponents {
             vertex_type: "test".to_string(),

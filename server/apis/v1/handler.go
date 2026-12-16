@@ -1016,8 +1016,6 @@ func isNumaflowManagedPod(pod *corev1.Pod) bool {
 		return labels[dfv1.KeyMonoVertexName] != ""
 	case dfv1.ControllerISBSvc:
 		return labels[dfv1.KeyISBSvcName] != ""
-	case dfv1.ControllerServingPipeline:
-		return labels[dfv1.KeyServingPipelineName] != ""
 	default:
 		return false
 	}

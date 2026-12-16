@@ -6,11 +6,8 @@
 //!
 //! Items tracked by the tracker and uses [Offset] as the key.
 //!   - The oldest Watermark is tracked
-//!   - Callbacks for Serving is triggered in the tracker.
 
 use chrono::{DateTime, Utc};
-use serving::callback::CallbackHandler;
-use serving::{DEFAULT_ID_HEADER, DEFAULT_POD_HASH_KEY};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -25,8 +22,6 @@ use crate::message::{Message, Offset};
 /// TrackerEntry represents the state of a tracked message.
 #[derive(Debug)]
 struct TrackerEntry {
-    /// Callback info for serving
-    serving_callback_info: Option<ServingCallbackInfo>,
     /// Watermark for the message
     watermark: Option<DateTime<Utc>>,
     /// EventTime for the message
@@ -53,55 +48,6 @@ impl Drop for TrackerState {
     }
 }
 
-#[derive(Debug)]
-struct ServingCallbackInfo {
-    id: String,
-    pod_hash: String,
-    from_vertex: String,
-    /// at the moment these are just tags.
-    responses: Vec<Option<Vec<String>>>,
-}
-
-impl TryFrom<&Message> for ServingCallbackInfo {
-    type Error = Error;
-
-    fn try_from(message: &Message) -> std::result::Result<Self, Self::Error> {
-        let uuid = message
-            .headers
-            .get(DEFAULT_ID_HEADER)
-            .ok_or_else(|| {
-                Error::Source(format!(
-                    "{DEFAULT_ID_HEADER} is not found in message headers",
-                ))
-            })?
-            .to_owned();
-
-        let pod_hash = message
-            .headers
-            .get(DEFAULT_POD_HASH_KEY)
-            .ok_or_else(|| {
-                Error::Source(format!(
-                    "{DEFAULT_POD_HASH_KEY} is not found in message headers",
-                ))
-            })?
-            .to_owned();
-
-        let from_vertex = message
-            .metadata
-            .as_ref()
-            .ok_or_else(|| Error::Source("Metadata field is empty in the message".into()))?
-            .previous_vertex
-            .clone();
-
-        Ok(ServingCallbackInfo {
-            id: uuid,
-            pod_hash,
-            from_vertex,
-            responses: vec![None],
-        })
-    }
-}
-
 /// Idle head WMB offset of every (from vertex, partition) the reader consumes; None means it is
 /// not idle.
 type IdleOffsets = HashMap<(&'static str, u16), Option<i64>>;
@@ -115,16 +61,12 @@ pub(crate) struct Tracker {
     /// nothing). If it's set to none, it means it is not idle. Keyed by the edge as well as the
     /// partition, because every edge into a partition has its own buffer.
     idle_offset_map: Arc<RwLock<IdleOffsets>>,
-    serving_callback_handler: Option<CallbackHandler>,
     processed_msg_count: Arc<AtomicUsize>,
 }
 
 impl Tracker {
     /// Creates a new TrackerHandle instance.
-    pub(crate) fn new(
-        serving_callback_handler: Option<CallbackHandler>,
-        cln_token: CancellationToken,
-    ) -> Self {
+    pub(crate) fn new(cln_token: CancellationToken) -> Self {
         let processed_msg_count = Arc::new(AtomicUsize::new(0));
 
         let state = Arc::new(RwLock::new(TrackerState {
@@ -135,7 +77,6 @@ impl Tracker {
         let tracker = Self {
             state,
             idle_offset_map,
-            serving_callback_handler,
             processed_msg_count: Arc::clone(&processed_msg_count),
         };
 
@@ -170,40 +111,6 @@ impl Tracker {
         }
     }
 
-    /// This function is called once the message has been successfully processed. This is where
-    /// the bookkeeping for a successful message happens, things like,
-    /// - call serving callbacks
-    /// - watermark progression
-    async fn completed_successfully(&self, entry: TrackerEntry) {
-        let TrackerEntry {
-            serving_callback_info: callback_info,
-            ..
-        } = entry;
-
-        self.processed_msg_count.fetch_add(1, Ordering::Relaxed);
-
-        let Some(ref callback_handler) = self.serving_callback_handler else {
-            return;
-        };
-        let Some(callback_info) = callback_info else {
-            error!("Callback is enabled, but Tracker doesn't contain callback info");
-            return;
-        };
-
-        let id = callback_info.id.clone();
-        let result = callback_handler
-            .callback(
-                callback_info.id,
-                callback_info.pod_hash,
-                callback_info.from_vertex,
-                callback_info.responses,
-            )
-            .await;
-        if let Err(e) = result {
-            error!(?e, id, "Failed to send callback");
-        }
-    }
-
     /// Inserts a new message into the Tracker with the given offset.
     ///
     /// Returns `Err(Error::DuplicateInflight)` if the offset is already being tracked for this
@@ -211,11 +118,6 @@ impl Tracker {
     /// reach downstream components like UDFs or sinks.
     pub(crate) async fn insert(&self, message: &Message) -> Result<()> {
         let offset = message.offset.clone();
-        let mut callback_info = None;
-        if self.serving_callback_handler.is_some() {
-            callback_info = Some(message.try_into()?);
-        }
-
         let partition = (offset.stream(), offset.partition_idx());
         let mut state = self.state.write().await;
         let partition_entries = state.entries.entry(partition).or_default();
@@ -225,89 +127,10 @@ impl Tracker {
         partition_entries.insert(
             offset,
             TrackerEntry {
-                serving_callback_info: callback_info,
                 watermark: message.watermark,
                 event_time: message.event_time,
             },
         );
-        Ok(())
-    }
-
-    /// Informs the tracker that a new message has been generated. The tracker should contain
-    /// and entry for this message's offset.
-    pub(crate) async fn serving_update(
-        &self,
-        offset: &Offset,
-        response_tags: Vec<Option<Arc<[String]>>>,
-    ) -> Result<()> {
-        if self.serving_callback_handler.is_none() {
-            return Ok(());
-        }
-
-        let responses: Vec<Option<Vec<String>>> = response_tags
-            .into_iter()
-            .map(|tags| tags.map(|tags| tags.iter().map(|tag| tag.to_string()).collect()))
-            .collect();
-
-        let partition = (offset.stream(), offset.partition_idx());
-        let mut state = self.state.write().await;
-        let Some(partition_entries) = state.entries.get_mut(&partition) else {
-            return Ok(());
-        };
-        let Some(entry) = partition_entries.get_mut(offset) else {
-            return Ok(());
-        };
-
-        if let Some(cb) = entry.serving_callback_info.as_mut() {
-            cb.responses = responses;
-        }
-        Ok(())
-    }
-
-    /// resets the count and eof status for an offset in the tracker.
-    pub(crate) async fn serving_refresh(&self, offset: Offset) -> Result<()> {
-        if self.serving_callback_handler.is_none() {
-            return Ok(());
-        }
-
-        let partition = (offset.stream(), offset.partition_idx());
-        let mut state = self.state.write().await;
-        let Some(partition_entries) = state.entries.get_mut(&partition) else {
-            return Ok(());
-        };
-        let Some(mut entry) = partition_entries.remove(&offset) else {
-            return Ok(());
-        };
-
-        if let Some(serving_info) = &mut entry.serving_callback_info {
-            serving_info.responses = vec![];
-        }
-        partition_entries.insert(offset, entry);
-        Ok(())
-    }
-
-    pub(crate) async fn serving_append(
-        &self,
-        offset: Offset,
-        message_tags: Option<Arc<[String]>>,
-    ) -> Result<()> {
-        if self.serving_callback_handler.is_none() {
-            return Ok(());
-        }
-
-        let response = message_tags.map(|tags| tags.to_vec());
-        let partition = (offset.stream(), offset.partition_idx());
-        let mut state = self.state.write().await;
-        let Some(partition_entries) = state.entries.get_mut(&partition) else {
-            return Ok(());
-        };
-        let Some(entry) = partition_entries.get_mut(&offset) else {
-            return Ok(());
-        };
-
-        if let Some(cb) = entry.serving_callback_info.as_mut() {
-            cb.responses.push(response);
-        }
         Ok(())
     }
 
@@ -318,15 +141,9 @@ impl Tracker {
         let Some(partition_entries) = state.entries.get_mut(&partition) else {
             return Ok(());
         };
-        let Some(entry) = partition_entries.remove(offset) else {
-            return Ok(());
-        };
-
-        // if count is 0 and is eof we are sure that we can ack the offset.
-        // In map-streaming this won't happen because eof is not tied to the message, rather it is
-        // tied to channel-close.
-        drop(state); // Release the lock before calling completed_successfully
-        self.completed_successfully(entry).await;
+        if partition_entries.remove(offset).is_some() {
+            self.processed_msg_count.fetch_add(1, Ordering::Relaxed);
+        }
 
         Ok(())
     }
@@ -393,63 +210,17 @@ impl Tracker {
 
 #[cfg(test)]
 mod tests {
-    use async_nats::jetstream;
-    use async_nats::jetstream::kv::Config;
     use bytes::Bytes;
-    use futures::StreamExt;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use tokio::time::{Duration, timeout};
 
     use super::*;
     use crate::message::StringOffset;
     use crate::message::{IntOffset, MessageID, Offset};
-    use crate::metadata::Metadata;
-
-    type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-
-    #[test]
-    fn test_message_to_callback_info_conversion() {
-        let mut message = Message {
-            typ: Default::default(),
-            keys: Arc::from([]),
-            tags: None,
-            value: Bytes::from_static(b"test"),
-            offset: Offset::Int(IntOffset::new(0, 0)),
-            event_time: Default::default(),
-            watermark: None,
-            id: MessageID {
-                vertex_name: "in".into(),
-                offset: Bytes::from_static(b"0"),
-                index: 1,
-            },
-            ..Default::default()
-        };
-
-        let callback_info: super::Result<ServingCallbackInfo> = TryFrom::try_from(&message);
-        assert!(callback_info.is_err());
-
-        let headers = [(DEFAULT_ID_HEADER, "1234"), (DEFAULT_POD_HASH_KEY, "abcd")]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-        message.headers = Arc::new(headers);
-
-        const FROM_VERTEX_NAME: &str = "source-vertex";
-        message.metadata = Some(Arc::new(Metadata {
-            previous_vertex: FROM_VERTEX_NAME.into(),
-            ..Default::default()
-        }));
-
-        let callback_info: ServingCallbackInfo = TryFrom::try_from(&message).unwrap();
-        assert_eq!(callback_info.id, "1234");
-        assert_eq!(callback_info.from_vertex, FROM_VERTEX_NAME);
-        assert_eq!(callback_info.responses, vec![None]);
-    }
 
     #[tokio::test]
-    async fn test_insert_update_delete() {
-        let handle = Tracker::new(None, CancellationToken::new());
+    async fn test_insert_delete() {
+        let handle = Tracker::new(CancellationToken::new());
         let message = Message {
             typ: Default::default(),
             keys: Arc::from([]),
@@ -469,12 +240,6 @@ mod tests {
         // Insert a new message
         handle.insert(&message).await.unwrap();
 
-        // Update the message
-        handle
-            .serving_update(&message.offset, vec![message.tags.clone()])
-            .await
-            .unwrap();
-
         handle.delete(&message.offset).await.unwrap();
 
         assert!(handle.is_empty().await.unwrap(), "Tracker should be empty");
@@ -482,7 +247,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_same_sequence_on_different_buffers_is_not_duplicate() {
-        let handle = Tracker::new(None, CancellationToken::new());
+        let handle = Tracker::new(CancellationToken::new());
         let message = |stream: &'static str| Message {
             offset: Offset::Int(IntOffset::with_stream(1, 0, stream)),
             ..Default::default()
@@ -503,88 +268,9 @@ mod tests {
         assert!(handle.is_empty().await.unwrap());
     }
 
-    #[cfg(feature = "nats-tests")]
-    #[tokio::test]
-    async fn test_tracker_with_callback_handler() -> Result<()> {
-        let store_name = "test_tracker_with_callback_handler";
-        let client = async_nats::connect("localhost:4222").await?;
-        let js_context = jetstream::new(client);
-
-        let _ = js_context.delete_key_value(store_name).await;
-        let callback_bucket = js_context
-            .create_key_value(Config {
-                bucket: store_name.to_string(),
-                history: 1,
-                ..Default::default()
-            })
-            .await?;
-
-        let callback_handler = CallbackHandler::new(
-            "test",
-            Arc::new(numaflow_shared::kv::jetstream::JetstreamKVStore::new(
-                callback_bucket.clone(),
-                store_name,
-            )),
-            10,
-        );
-
-        let handle = Tracker::new(Some(callback_handler), CancellationToken::new());
-
-        let mut headers = HashMap::new();
-        headers.insert(DEFAULT_ID_HEADER.to_string(), "1234".to_string());
-        headers.insert(DEFAULT_POD_HASH_KEY.to_string(), "abcd".to_string());
-
-        let offset = Offset::String(StringOffset::new("offset1".to_string(), 0));
-        let message = Message {
-            typ: Default::default(),
-            keys: Arc::from([]),
-            tags: None,
-            value: Bytes::from_static(b"test"),
-            offset: offset.clone(),
-            event_time: Default::default(),
-            watermark: None,
-            id: MessageID {
-                vertex_name: "in".into(),
-                offset: Bytes::from_static(b"offset1"),
-                index: 1,
-            },
-            headers: Arc::new(headers),
-            metadata: Some(Arc::new(Metadata {
-                previous_vertex: "source-vertex".into(),
-                ..Default::default()
-            })),
-            is_late: false,
-            nack_options: None,
-        };
-
-        // Insert a new message
-        handle.insert(&message).await?;
-        handle.delete(&offset).await?;
-
-        assert!(handle.is_empty().await?, "Tracker should be empty");
-
-        // Verify that the callback was written to the KV store
-        let result = timeout(Duration::from_secs(1), async {
-            loop {
-                let mut keys = callback_bucket.keys().await.unwrap();
-                if keys.next().await.is_some() {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await;
-
-        assert!(result.is_ok(), "callback was not written to the KV store");
-
-        // Clean up the KV store
-        js_context.delete_key_value(store_name).await?;
-        Ok(())
-    }
-
     #[tokio::test]
     async fn test_idle_status_tracking() {
-        let handle = Tracker::new(None, CancellationToken::new());
+        let handle = Tracker::new(CancellationToken::new());
         assert_eq!(handle.get_idle_offset().await.unwrap(), HashMap::new());
 
         handle.set_idle_offset("in", 0, Some(100)).await.unwrap();
@@ -611,7 +297,7 @@ mod tests {
         // This test verifies that dropping TrackerState with unacknowledged messages
         // logs an error. We can't easily assert on log output, but we can verify
         // the drop doesn't panic and the logic works correctly.
-        let handle = Tracker::new(None, CancellationToken::new());
+        let handle = Tracker::new(CancellationToken::new());
 
         let message1 = Message {
             typ: Default::default(),

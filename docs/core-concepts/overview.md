@@ -1,14 +1,13 @@
 # Numaflow Core Concepts Overview
 
 Numaflow is a Kubernetes-native platform for event processing at scale, purpose-built for creating event-driven 
-applications, real-time stream processing pipelines, and serving systems. It provides a set of modular and composable 
+applications and real-time stream processing pipelines. It provides a set of modular and composable 
 building blocks to help developers process events and serve efficiently in cloud-native environments.
 
 The following sections introduce the core concepts of Numaflow.
 
 * [MonoVertex](#monovertex)
 * [Pipeline](#pipeline)
-* [Serving](#serving)
 
 ## MonoVertex
 
@@ -38,13 +37,3 @@ scalable. This makes Pipelines ideal for building robust, modular stream process
 - Routing events based on payload or metadata  
 - Multi-step data processing and enrichment  
 - Scalable data pipelines for analytics and monitoring  
-
-## Serving
-
-[Serving](./serving.md) enables request/response interaction with streaming systems, allowing external clients to send data and 
-receive processed results in real time through interfaces like REST or Server-Sent Events (SSE).
-
-### Use Cases
-- Machine learning inference (e.g., send features, receive predictions)   
-- Event-driven APIs backed by stream processing logic  
-- Asynchronous request/response workflows over SSE or HTTP

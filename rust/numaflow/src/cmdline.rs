@@ -16,7 +16,6 @@ pub(super) fn root_cli() -> Command {
         .long_about("https://numaflow.numaproj.io/")
         .subcommand_required(true)
         .arg_required_else_help(true)
-        .subcommand(add_serving_subcommand())
         .subcommand(add_processor_subcommand())
         .subcommand(add_mvtx_daemon_server_subcommand())
         .subcommand(sideinput::add_sideinput_subcommand())
@@ -38,10 +37,6 @@ fn add_processor_subcommand() -> Command {
         .subcommand(sideinput::add_sideinput_subcommand())
         // TODO: remove after moving e2e to Rust, this is a hack
         .allow_external_subcommands(true)
-}
-
-fn add_serving_subcommand() -> Command {
-    Command::new("serving").about("Serving System for Numaflow")
 }
 
 fn add_mvtx_daemon_server_subcommand() -> Command {

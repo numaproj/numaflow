@@ -455,10 +455,6 @@ impl TryFrom<SourceSpec> for SourceType {
             return sqs.try_into();
         }
 
-        if let Some(_serving) = source.spec.serving.take() {
-            panic!("Serving source is invalid");
-        }
-
         if let Some(jetstream) = source.spec.jetstream.take() {
             return JetstreamSourceSpec::new(source.pipeline_name, source.vertex_name, jetstream)
                 .try_into();

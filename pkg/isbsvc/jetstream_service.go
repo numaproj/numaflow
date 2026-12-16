@@ -54,7 +54,7 @@ func NewISBJetStreamSvc(jsClient *jsclient.Client) (ISBService, error) {
 	return j, nil
 }
 
-func (jss *jetStreamSvc) CreateBuffersAndBuckets(ctx context.Context, buffers, buckets []string, sideInputsStore string, servingSourceStore string, opts ...CreateOption) error {
+func (jss *jetStreamSvc) CreateBuffersAndBuckets(ctx context.Context, buffers, buckets []string, sideInputsStore string, opts ...CreateOption) error {
 	if len(buffers) == 0 && len(buckets) == 0 {
 		return nil
 	}
@@ -93,63 +93,6 @@ func (jss *jetStreamSvc) CreateBuffersAndBuckets(ctx context.Context, buffers, b
 				return fmt.Errorf("failed to create side inputs KV %q, %w", kvName, err)
 			}
 			log.Infow("Succeeded to create a side inputs KV", zap.String("kvName", kvName))
-		}
-	}
-
-	if servingSourceStore != "" {
-		cbStoreName := JetStreamServingCallbackStoreName(servingSourceStore)
-		if _, err := jss.js.KeyValue(cbStoreName); err != nil {
-			if !errors.Is(err, nats.ErrBucketNotFound) && !errors.Is(err, nats.ErrStreamNotFound) {
-				return fmt.Errorf("failed to query information of KV %q, %w", cbStoreName, err)
-			}
-			if _, err := jss.js.CreateKeyValue(&nats.KeyValueConfig{
-				Bucket:       cbStoreName,
-				MaxValueSize: 0,
-				History:      1,
-				TTL:          30 * time.Minute,
-				MaxBytes:     0,
-				Storage:      nats.FileStorage,
-				Replicas:     v.GetInt("stream.replicas"),
-			}); err != nil {
-				return fmt.Errorf("failed to create serving source KV %q, %w", cbStoreName, err)
-			}
-			log.Infow("Succeeded to create a serving source Callback KV", zap.String("kvName", cbStoreName))
-		}
-		rsStoreName := JetStreamServingResponseStoreName(servingSourceStore)
-		if _, err := jss.js.KeyValue(rsStoreName); err != nil {
-			if !errors.Is(err, nats.ErrBucketNotFound) && !errors.Is(err, nats.ErrStreamNotFound) {
-				return fmt.Errorf("failed to query information of KV %q, %w", rsStoreName, err)
-			}
-			if _, err := jss.js.CreateKeyValue(&nats.KeyValueConfig{
-				Bucket:       rsStoreName,
-				MaxValueSize: 0,
-				History:      1,
-				TTL:          2 * time.Hour,
-				MaxBytes:     0,
-				Storage:      nats.FileStorage,
-				Replicas:     v.GetInt("stream.replicas"),
-			}); err != nil {
-				return fmt.Errorf("failed to create serving source KV %q, %w", rsStoreName, err)
-			}
-			log.Infow("Succeeded to create a serving source Response KV", zap.String("kvName", rsStoreName))
-		}
-		statusStoreName := JetStreamServingStatusStoreName(servingSourceStore)
-		if _, err := jss.js.KeyValue(statusStoreName); err != nil {
-			if !errors.Is(err, nats.ErrBucketNotFound) && !errors.Is(err, nats.ErrStreamNotFound) {
-				return fmt.Errorf("failed to query information of KV %q, %w", statusStoreName, err)
-			}
-			if _, err := jss.js.CreateKeyValue(&nats.KeyValueConfig{
-				Bucket:       statusStoreName,
-				MaxValueSize: 0,
-				History:      1,
-				TTL:          2 * time.Hour,
-				MaxBytes:     0,
-				Storage:      nats.FileStorage,
-				Replicas:     v.GetInt("stream.replicas"),
-			}); err != nil {
-				return fmt.Errorf("failed to create serving source KV %q, %w", statusStoreName, err)
-			}
-			log.Infow("Succeeded to create a serving source Status KV", zap.String("kvName", statusStoreName))
 		}
 	}
 
@@ -246,7 +189,7 @@ func (jss *jetStreamSvc) CreateBuffersAndBuckets(ctx context.Context, buffers, b
 	return nil
 }
 
-func (jss *jetStreamSvc) DeleteBuffersAndBuckets(ctx context.Context, buffers, buckets []string, sideInputsStore string, servingSourceStore string) error {
+func (jss *jetStreamSvc) DeleteBuffersAndBuckets(ctx context.Context, buffers, buckets []string, sideInputsStore string) error {
 	if len(buffers) == 0 && len(buckets) == 0 {
 		return nil
 	}
@@ -273,27 +216,10 @@ func (jss *jetStreamSvc) DeleteBuffersAndBuckets(ctx context.Context, buffers, b
 		}
 		log.Infow("Succeeded to delete a side inputs KV", zap.String("kvName", sideInputsKVName))
 	}
-
-	if servingSourceStore != "" {
-		servingSourceCallbackStoreKVName := JetStreamServingCallbackStoreName(servingSourceStore)
-		if err := jss.js.DeleteKeyValue(servingSourceCallbackStoreKVName); err != nil && !errors.Is(err, nats.ErrBucketNotFound) && !errors.Is(err, nats.ErrStreamNotFound) {
-			return fmt.Errorf("failed to delete serving source callback store %q, %w", servingSourceCallbackStoreKVName, err)
-		}
-		log.Infow("Succeeded to delete a serving source store", zap.String("kvName", servingSourceCallbackStoreKVName))
-		servingSourceResponseStoreKVName := JetStreamServingResponseStoreName(servingSourceStore)
-		if err := jss.js.DeleteKeyValue(servingSourceResponseStoreKVName); err != nil && !errors.Is(err, nats.ErrBucketNotFound) && !errors.Is(err, nats.ErrStreamNotFound) {
-			return fmt.Errorf("failed to delete serving source response store %q, %w", servingSourceResponseStoreKVName, err)
-		}
-		servingSourceStatusStoreKVName := JetStreamServingStatusStoreName(servingSourceStore)
-		if err := jss.js.DeleteKeyValue(servingSourceStatusStoreKVName); err != nil && !errors.Is(err, nats.ErrBucketNotFound) && !errors.Is(err, nats.ErrStreamNotFound) {
-			return fmt.Errorf("failed to delete serving source status store %q, %w", servingSourceStatusStoreKVName, err)
-		}
-		log.Infow("Succeeded to delete a serving source response store", zap.String("kvName", servingSourceResponseStoreKVName))
-	}
 	return nil
 }
 
-func (jss *jetStreamSvc) ValidateBuffersAndBuckets(ctx context.Context, buffers, buckets []string, sideInputsStore string, servingSourceStore string) error {
+func (jss *jetStreamSvc) ValidateBuffersAndBuckets(ctx context.Context, buffers, buckets []string, sideInputsStore string) error {
 	if len(buffers) == 0 && len(buckets) == 0 {
 		return nil
 	}
@@ -314,20 +240,6 @@ func (jss *jetStreamSvc) ValidateBuffersAndBuckets(ctx context.Context, buffers,
 		sideInputsKVName := JetStreamSideInputsStoreKVName(sideInputsStore)
 		if _, err := jss.js.KeyValue(sideInputsKVName); err != nil {
 			return fmt.Errorf("failed to query side inputs store KV %q, %w", sideInputsKVName, err)
-		}
-	}
-	if servingSourceStore != "" {
-		servingSourceCallbackStoreKVName := JetStreamServingCallbackStoreName(servingSourceStore)
-		if _, err := jss.js.KeyValue(servingSourceCallbackStoreKVName); err != nil {
-			return fmt.Errorf("failed to query serving source callback store KV %q, %w", servingSourceCallbackStoreKVName, err)
-		}
-		servingSourceResponseStoreKVName := JetStreamServingResponseStoreName(servingSourceStore)
-		if _, err := jss.js.KeyValue(servingSourceResponseStoreKVName); err != nil {
-			return fmt.Errorf("failed to query serving source response store KV %q, %w", servingSourceResponseStoreKVName, err)
-		}
-		servingSourceStatusStoreKVName := JetStreamServingStatusStoreName(servingSourceStore)
-		if _, err := jss.js.KeyValue(servingSourceStatusStoreKVName); err != nil {
-			return fmt.Errorf("failed to query serving source status store KV %q, %w", servingSourceStatusStoreKVName, err)
 		}
 	}
 	return nil
@@ -362,16 +274,4 @@ func JetStreamName(bufferName string) string {
 
 func JetStreamSideInputsStoreKVName(sideInputStoreName string) string {
 	return fmt.Sprintf("%s_SIDE_INPUTS", sideInputStoreName)
-}
-
-func JetStreamServingCallbackStoreName(servingSourceStoreName string) string {
-	return fmt.Sprintf("%s_SERVING_CALLBACK_STORE", servingSourceStoreName)
-}
-
-func JetStreamServingResponseStoreName(servingSourceStoreName string) string {
-	return fmt.Sprintf("%s_SERVING_RESPONSE_STORE", servingSourceStoreName)
-}
-
-func JetStreamServingStatusStoreName(servingSourceStoreName string) string {
-	return fmt.Sprintf("%s_SERVING_STATUS_STORE", servingSourceStoreName)
 }

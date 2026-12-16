@@ -1,6 +1,6 @@
 use crate::config::is_mono_vertex;
 use crate::config::pipeline::isb::Stream;
-use crate::config::pipeline::{FromVertexConfig, PipelineConfig, ServingStoreType, SinkVtxConfig};
+use crate::config::pipeline::{FromVertexConfig, PipelineConfig, SinkVtxConfig};
 use crate::error::Error;
 use crate::metrics::{
     ComponentHealthChecks, LagReader, MetricsState, PendingReaderTasks, PipelineComponents,
@@ -11,9 +11,6 @@ use crate::pipeline::isb::ISBFactory;
 use crate::pipeline::isb::reader::{ISBReaderComponents, ISBReaderOrchestrator};
 use crate::shared::create_components;
 use crate::sinker::sink::SinkWriter;
-use crate::sinker::sink::serve::ServingStore;
-use crate::sinker::sink::serve::nats::NatsServingStore;
-use crate::sinker::sink::serve::user_defined::UserDefinedStore;
 use crate::tracker::Tracker;
 use crate::typ::{
     NumaflowTypeConfig, WithInMemoryRateLimiter, WithRedisRateLimiter, WithoutRateLimiter,
@@ -22,7 +19,6 @@ use crate::typ::{
 };
 use crate::watermark::WatermarkHandle;
 use crate::{Result, shared};
-use serving::callback::CallbackHandler;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
@@ -92,24 +88,11 @@ pub async fn start_sink_forwarder(
     metrics_state: MetricsState,
 ) -> Result<()> {
     // 1. One-time setup
-    let serving_callback_handler = if let Some(cb_cfg) = &config.callback_config {
-        let store = isb_factory
-            .create_kv_store(cb_cfg.callback_store.to_string())
-            .await?;
-        Some(CallbackHandler::new(
-            config.vertex_name,
-            store,
-            cb_cfg.callback_concurrency,
-        ))
-    } else {
-        None
-    };
-
     if config.from_vertex_config.is_empty() {
         return Err(Error::Config("No from vertex config found".to_string()));
     }
 
-    let tracker = Tracker::new(serving_callback_handler.clone(), cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
     // Sink is terminal — no ISB writers; idle detector gets an empty map.
     let watermark_handle = create_components::create_edge_watermark_handle(
         &config,
@@ -120,23 +103,6 @@ pub async fn start_sink_forwarder(
         tracker.clone(),
     )
     .await?;
-
-    let serving_store = match &sink.serving_store_config {
-        Some(serving_store_config) => match serving_store_config {
-            ServingStoreType::UserDefined(config) => {
-                let serving_store = UserDefinedStore::new(config.clone()).await?;
-                Some(ServingStore::UserDefined(serving_store))
-            }
-            ServingStoreType::Nats(config) => {
-                let store = isb_factory
-                    .create_kv_store(config.rs_store_name.clone())
-                    .await?;
-                let serving_store = NatsServingStore::new(store);
-                Some(ServingStore::Nats(Box::new(serving_store)))
-            }
-        },
-        None => None,
-    };
 
     // 2. Clean dispatch logic
     let (forwarder_tasks, first_sink_writer, _pending_reader_task) =
@@ -157,7 +123,6 @@ pub async fn start_sink_forwarder(
                     &sink,
                     &config.from_vertex_config,
                     watermark_handle.clone(),
-                    serving_store,
                     Some(redis_config.throttling_config),
                 )
                 .await?
@@ -178,7 +143,6 @@ pub async fn start_sink_forwarder(
                     &sink,
                     &config.from_vertex_config,
                     watermark_handle.clone(),
-                    serving_store,
                     Some(in_mem_config.throttling_config),
                 )
                 .await?
@@ -196,7 +160,6 @@ pub async fn start_sink_forwarder(
                 &sink,
                 &config.from_vertex_config,
                 watermark_handle.clone(),
-                serving_store,
                 None,
             )
             .await?
@@ -232,7 +195,6 @@ async fn run_all_sink_forwarders<C>(
     sink: &SinkVtxConfig,
     from_vertex_config: &[FromVertexConfig],
     watermark_handle: Option<crate::watermark::isb::ISBWatermarkHandle>,
-    serving_store: Option<ServingStore>,
     rate_limiter: Option<C::RateLimiter>,
 ) -> Result<(
     Vec<AbortOnDropHandle<Result<()>>>,
@@ -271,7 +233,6 @@ where
             sink.sink_config.clone(),
             sink.fb_sink_config.clone(),
             sink.on_success_sink_config.clone(),
-            serving_store.clone(),
             &context.cln_token,
             None,
         )
@@ -399,7 +360,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 10;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Input buffer
@@ -513,7 +474,7 @@ mod simple_buffer_tests {
         const NUM_PARTITIONS: usize = 5;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Shared output buffer for verification (all UD sinks write here)
@@ -677,7 +638,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 10;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Input buffer
@@ -785,7 +746,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 10;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 500;
 
         // Input buffer
@@ -987,7 +948,6 @@ mod tests {
                 },
                 fb_sink_config: None,
                 on_success_sink_config: None,
-                serving_store_config: None,
             })),
             metrics_config: MetricsConfig {
                 metrics_server_listen_port: 2469,

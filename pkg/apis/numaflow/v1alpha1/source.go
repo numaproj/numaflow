@@ -36,8 +36,7 @@ type Source struct {
 	UDSource *UDSource `json:"udsource,omitempty" protobuf:"bytes,6,opt,name=udSource"`
 	// +optional
 	JetStream *JetStreamSource `json:"jetstream,omitempty" protobuf:"bytes,7,opt,name=jetstream"`
-	// +optional
-	Serving *ServingSource `json:"serving,omitempty" protobuf:"bytes,8,opt,name=serving"`
+	// protobuf field 8 was used by the removed serving source, do not reuse.
 	// +optional
 	Pulsar *PulsarSource `json:"pulsar,omitempty" protobuf:"bytes,9,opt,name=pulsar"`
 	// +optional

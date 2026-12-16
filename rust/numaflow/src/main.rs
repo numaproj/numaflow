@@ -1,5 +1,4 @@
 use cmdline::sideinput;
-use std::collections::HashMap;
 use std::env;
 use std::error::Error;
 use tokio::task::JoinHandle;
@@ -97,17 +96,6 @@ async fn run(cli: clap::Command) -> Result<(), Box<dyn Error>> {
         });
 
     match cli_matches.subcommand() {
-        Some(("serving", _)) => {
-            info!("Starting serving");
-            if env::var(serving::ENV_MIN_PIPELINE_SPEC).is_err() {
-                return Err(
-                    "Environment variable NUMAFLOW_SERVING_MIN_PIPELINE_SPEC is not set".into(),
-                );
-            }
-            let vars: HashMap<String, String> = env::vars().collect();
-            let cfg: serving::Settings = vars.try_into().unwrap();
-            serving::run(cfg).await?;
-        }
         Some(("processor", _)) => {
             info!("Starting processing pipeline");
             numaflow_core::run()

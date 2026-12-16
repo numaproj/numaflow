@@ -206,7 +206,7 @@ impl Drop for TracerProviderGuard {
 /// Default directives when `NUMAFLOW_DEBUG=true` and `RUST_LOG` is not set: debug for numaflow's
 /// own crates only, dependencies (h2, hyper, tonic, tower, rustls, async_nats, ...) stay at info.
 /// Target matching is by prefix, so `numaflow` also covers `numaflow_core`, `numaflow_pulsar`, etc.
-const NUMAFLOW_DEBUG_DIRECTIVES: &str = "info,numaflow=debug,serving=debug,backoff=debug";
+const NUMAFLOW_DEBUG_DIRECTIVES: &str = "info,numaflow=debug,backoff=debug";
 
 /// Build filtering from default directives and allow `RUST_LOG` environment variable to override.
 /// `with_default_directive` only accepts a single directive, so a comma-separated default such as
@@ -469,7 +469,6 @@ mod tests {
             assert!(tracing::event_enabled!(target: "numaflow::setup_tracing", Level::DEBUG));
             assert!(tracing::event_enabled!(target: "numaflow_core::metrics", Level::DEBUG));
             assert!(tracing::event_enabled!(target: "numaflow_pulsar::source", Level::DEBUG));
-            assert!(tracing::event_enabled!(target: "serving::app", Level::DEBUG));
             assert!(tracing::event_enabled!(target: "backoff::retry", Level::DEBUG));
             // dependencies stay at info
             assert!(!tracing::event_enabled!(target: "h2::client", Level::DEBUG));

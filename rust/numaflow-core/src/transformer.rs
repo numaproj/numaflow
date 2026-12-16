@@ -9,7 +9,6 @@ use crate::metrics::{
 };
 use crate::shared::otel;
 use crate::shared::retry::{RetryController, RetryStep};
-use crate::tracker::Tracker;
 use crate::transformer::user_defined::UserDefinedTransformer;
 use crate::{Result, mark_success};
 use bytes::Bytes;
@@ -79,7 +78,6 @@ pub(crate) struct Transformer {
     sender: mpsc::Sender<TransformerActorMessage>,
     concurrency: usize,
     graceful_shutdown_time: Duration,
-    tracker: Tracker,
     health_checker: Option<SourceTransformClient<Channel>>,
     retry_config: Option<RetryConfig>,
 }
@@ -90,7 +88,6 @@ impl Transformer {
         concurrency: usize,
         graceful_timeout: Duration,
         client: SourceTransformClient<Channel>,
-        tracker: Tracker,
         retry_config: Option<RetryConfig>,
     ) -> Result<Self> {
         let (sender, receiver) = mpsc::channel(batch_size);
@@ -107,7 +104,6 @@ impl Transformer {
             concurrency,
             graceful_shutdown_time: graceful_timeout,
             sender,
-            tracker,
             health_checker: Some(client),
             retry_config,
         })
@@ -170,7 +166,6 @@ impl Transformer {
     ) -> Result<Vec<MessageHandle>> {
         let batch_start_time = tokio::time::Instant::now();
         let transform_handle = self.sender.clone();
-        let tracker = self.tracker.clone();
         let labels = pipeline_partition_metric_labels(VERTEX_TYPE_SOURCE, get_vertex_name());
 
         // create a new cancellation token for the transformer component, this token is used for hard
@@ -209,7 +204,6 @@ impl Transformer {
 
         let transform_futs = msg_handles.into_iter().map(|msg_handle| {
             let transform_handle = transform_handle.clone();
-            let tracker = tracker.clone();
             let hard_shutdown_token = hard_shutdown_token.clone();
             let read_msg = msg_handle.message().clone();
             let source_transform_parent = dispatch_parent_contexts
@@ -265,17 +259,6 @@ impl Transformer {
                     }
                 };
                 source_transform_span.record_output_count(transformed_messages.len());
-
-                // update the tracker with the number of responses for each message
-                tracker
-                    .serving_update(
-                        &offset,
-                        transformed_messages
-                            .iter()
-                            .map(|m| m.tags.clone())
-                            .collect(),
-                    )
-                    .await?;
 
                 // Fan out: each transformed message shares the parent's ack handle.
                 // mark_success on the parent decrements its ref_count contribution.
@@ -463,18 +446,9 @@ mod tests {
 
         // wait for the server to start
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let tracker = Tracker::new(None, CancellationToken::new());
 
         let client = SourceTransformClient::new(create_rpc_channel(sock_file.clone()).await?);
-        let transformer = Transformer::new(
-            500,
-            10,
-            Duration::from_secs(10),
-            client,
-            tracker.clone(),
-            None,
-        )
-        .await?;
+        let transformer = Transformer::new(500, 10, Duration::from_secs(10), client, None).await?;
 
         let message = Message {
             typ: Default::default(),
@@ -546,17 +520,8 @@ mod tests {
         // wait for the server to start
         tokio::time::sleep(Duration::from_millis(100)).await;
 
-        let tracker = Tracker::new(None, CancellationToken::new());
         let client = SourceTransformClient::new(create_rpc_channel(sock_file.clone()).await?);
-        let transformer = Transformer::new(
-            500,
-            10,
-            Duration::from_secs(10),
-            client,
-            tracker.clone(),
-            None,
-        )
-        .await?;
+        let transformer = Transformer::new(500, 10, Duration::from_secs(10), client, None).await?;
 
         let mut messages = vec![];
         for i in 0..5 {
@@ -636,17 +601,9 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
         let client = SourceTransformClient::new(create_rpc_channel(sock_file.clone()).await?);
-        let transformer = Transformer::new(
-            500,
-            10,
-            Duration::from_millis(10),
-            client,
-            tracker.clone(),
-            None,
-        )
-        .await?;
+        let transformer =
+            Transformer::new(500, 10, Duration::from_millis(10), client, None).await?;
 
         let message = Message {
             typ: Default::default(),
@@ -793,22 +750,14 @@ mod tests {
         // wait for the server to start
         tokio::time::sleep(Duration::from_millis(100)).await;
 
-        let tracker = Tracker::new(None, CancellationToken::new());
         let client = SourceTransformClient::new(
             create_rpc_channel(sock_file.clone())
                 .await
                 .expect("failed to create rpc channel"),
         );
-        let transformer = Transformer::new(
-            500,
-            10,
-            Duration::from_secs(10),
-            client,
-            tracker,
-            retry_config,
-        )
-        .await
-        .expect("failed to create transformer");
+        let transformer = Transformer::new(500, 10, Duration::from_secs(10), client, retry_config)
+            .await
+            .expect("failed to create transformer");
 
         (transformer, shutdown_tx, handle, tmp_dir)
     }

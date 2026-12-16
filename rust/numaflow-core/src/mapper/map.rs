@@ -8,7 +8,6 @@ use crate::error::{self, Error};
 use crate::message::{Message, MessageHandle, MessageID, Offset};
 use crate::metadata::Metadata;
 use crate::shared::grpc::prost_timestamp_from_utc;
-use crate::tracker::Tracker;
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use numaflow_pb::clients::map::{self, MapRequest, MapResponse, map_client::MapClient};
@@ -68,7 +67,6 @@ pub(crate) struct MapHandle {
     read_timeout: Duration,
     graceful_shutdown_time: Duration,
     concurrency: usize,
-    tracker: Tracker,
     mapper: MapperType,
     /// this the final state of the component (any error will set this as Err)
     final_result: crate::Result<()>,
@@ -82,8 +80,7 @@ pub(crate) struct MapHandle {
 const STREAMING_MAP_RESP_CHANNEL_SIZE: usize = 10;
 
 impl MapHandle {
-    /// Creates a new mapper with the given batch size, concurrency, client, and
-    /// tracker handle. It creates the appropriate mapper based on the map mode.
+    /// Creates a new mapper with the given batch size, concurrency and client. It creates the appropriate mapper based on the map mode.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn new(
         map_mode: MapMode,
@@ -92,7 +89,6 @@ impl MapHandle {
         graceful_timeout: Duration,
         concurrency: usize,
         client: MapClient<Channel>,
-        tracker: Tracker,
         retry_config: Option<RetryConfig>,
     ) -> error::Result<Self> {
         // Based on the map mode, create the appropriate mapper
@@ -114,7 +110,6 @@ impl MapHandle {
             read_timeout,
             graceful_shutdown_time: graceful_timeout,
             concurrency,
-            tracker,
             final_result: Ok(()),
             shutting_down_on_err: false,
             health_checker: Some(client),
@@ -179,7 +174,6 @@ impl MapHandle {
                     let shared_ctx = Arc::new(SharedMapTaskContext {
                         output_tx,
                         error_tx,
-                        tracker: self.tracker.clone(),
                         bypass_router,
                         hard_shutdown_token,
                         is_mono_vertex: is_mono_vertex(),
@@ -344,7 +338,6 @@ impl MapHandle {
             mapper: ctx.batch_mapper.clone(),
             msg_handles: read_batch,
             output_tx: ctx.output_tx.clone(),
-            tracker: self.tracker.clone(),
             bypass_router: ctx.bypass_router.clone(),
             is_mono_vertex,
             cln_token: ctx.cln_token.clone(),
@@ -359,7 +352,6 @@ impl MapHandle {
 pub(in crate::mapper) struct SharedMapTaskContext {
     pub output_tx: mpsc::Sender<MessageHandle>,
     pub error_tx: mpsc::Sender<Error>,
-    pub tracker: Tracker,
     pub bypass_router: Option<MvtxBypassRouter>,
     pub hard_shutdown_token: CancellationToken,
     pub is_mono_vertex: bool,
@@ -666,7 +658,6 @@ mod tests {
 
         // wait for the server to start
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let tracker = Tracker::new(None, CancellationToken::new());
 
         let client = MapClient::new(create_rpc_channel(sock_file).await?);
         let mapper = MapHandle::new(
@@ -676,7 +667,6 @@ mod tests {
             Duration::from_secs(10),
             10,
             client,
-            tracker.clone(),
             None,
         )
         .await?;
@@ -713,7 +703,6 @@ mod tests {
         let shared_ctx = Arc::new(SharedMapTaskContext {
             output_tx,
             error_tx,
-            tracker,
             bypass_router: None,
             hard_shutdown_token: CancellationToken::new(),
             is_mono_vertex: false,
@@ -792,7 +781,6 @@ mod tests {
 
         // wait for the server to start
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let tracker = Tracker::new(None, CancellationToken::new());
 
         let client = MapClient::new(create_rpc_channel(sock_file).await?);
         let mapper = MapHandle::new(
@@ -802,7 +790,6 @@ mod tests {
             Duration::from_secs(10),
             10,
             client,
-            tracker.clone(),
             None,
         )
         .await?;
@@ -919,7 +906,6 @@ mod tests {
 
         // wait for the server to start
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let tracker = Tracker::new(None, CancellationToken::new());
 
         let client = MapClient::new(create_rpc_channel(sock_file).await?);
         let mapper = MapHandle::new(
@@ -929,7 +915,6 @@ mod tests {
             Duration::from_secs(10),
             10,
             client,
-            tracker.clone(),
             None,
         )
         .await?;

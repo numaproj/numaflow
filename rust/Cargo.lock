@@ -641,17 +641,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "axum-macros"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "604fde5e028fea851ce1d8570bbdc034bec850d157f7569d10f347d06808c05c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.104",
-]
-
-[[package]]
 name = "axum-server"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2440,7 +2429,6 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "rustls 0.23.48",
- "serving",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2544,7 +2532,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serial_test",
- "serving",
  "tempfile",
  "thiserror 2.0.17",
  "tokio",
@@ -3672,7 +3659,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-core",
- "futures-util",
  "h2 0.4.11",
  "http 1.3.1",
  "http-body 1.0.1",
@@ -3693,14 +3679,12 @@ dependencies = [
  "sync_wrapper",
  "tokio",
  "tokio-rustls 0.26.2",
- "tokio-util",
  "tower",
  "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "wasm-streams",
  "web-sys",
  "webpki-roots 1.0.2",
 ]
@@ -4213,45 +4197,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.104",
-]
-
-[[package]]
-name = "serving"
-version = "0.1.0"
-dependencies = [
- "async-nats",
- "axum",
- "axum-macros",
- "axum-server",
- "backoff",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "http 1.3.1",
- "hyper-util",
- "numaflow 0.5.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "numaflow-models",
- "numaflow-pb",
- "numaflow-shared",
- "parking_lot",
- "prometheus-client",
- "rcgen",
- "reqwest 0.12.22",
- "rustls 0.23.48",
- "secrecy",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.17",
- "tokio",
- "tokio-stream",
- "tokio-util",
- "tonic",
- "tower",
- "tower-http",
- "tracing",
- "trait-variant",
- "uuid",
 ]
 
 [[package]]
@@ -4832,7 +4777,6 @@ dependencies = [
  "iri-string",
  "mime",
  "pin-project-lite",
- "tokio",
  "tower",
  "tower-layer",
  "tower-service",
@@ -5186,19 +5130,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a05d73b933a847d6cccdda8f838a22ff101ad9bf93e33684f39c1f5f0eece3d"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "wasm-streams"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15053d8d85c7eccdbefef60f06769760a563c7f0a9d6902a13d35c7800b0ad65"
-dependencies = [
- "futures-util",
- "js-sys",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]

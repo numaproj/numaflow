@@ -218,7 +218,6 @@ AbstractPodTemplate
 <a href="#numaflow.numaproj.io/v1alpha1.JetStreamBufferService">JetStreamBufferService</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.JobTemplate">JobTemplate</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.MonoVertexSpec">MonoVertexSpec</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec">ServingSpec</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.SideInputsManagerTemplate">SideInputsManagerTemplate</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.VertexTemplate">VertexTemplate</a>)
 </p>
@@ -718,27 +717,6 @@ UDSink sink is used to write the data to the user-defined sink.
 
 <td>
 
-<code>serve</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServeSink"> ServeSink </a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-Serve sink is used to return results when working with a
-ServingPipeline.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
 <code>sqs</code></br> <em>
 <a href="#numaflow.numaproj.io/v1alpha1.SqsSink"> SqsSink </a> </em>
 </td>
@@ -748,7 +726,8 @@ ServingPipeline.
 <em>(Optional)</em>
 <p>
 
-SQS sink is used to write the data to the AWS SQS.
+protobuf field 5 was used by the removed serve sink, do not reuse. SQS
+sink is used to write the data to the AWS SQS.
 </p>
 
 </td>
@@ -1232,8 +1211,7 @@ Authorization
 <p>
 
 (<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.HTTPSource">HTTPSource</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec">ServingSpec</a>)
+<a href="#numaflow.numaproj.io/v1alpha1.HTTPSource">HTTPSource</a>)
 </p>
 
 <p>
@@ -1572,7 +1550,6 @@ BufferServiceConfig
 <p>
 
 (<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.GetServingPipelineResourceReq">GetServingPipelineResourceReq</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.InterStepBufferServiceStatus">InterStepBufferServiceStatus</a>)
 </p>
 
@@ -1899,7 +1876,6 @@ Container
 <p>
 
 (<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingStore">ServingStore</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.SideInput">SideInput</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.UDF">UDF</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.UDSink">UDSink</a>,
@@ -2140,7 +2116,6 @@ ContainerTemplate
 <a href="#numaflow.numaproj.io/v1alpha1.JetStreamBufferService">JetStreamBufferService</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.JobTemplate">JobTemplate</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.MonoVertexSpec">MonoVertexSpec</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec">ServingSpec</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.SideInputsManagerTemplate">SideInputsManagerTemplate</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.VertexTemplate">VertexTemplate</a>)
 </p>
@@ -3892,114 +3867,6 @@ Kubernetes core/v1.ResourceRequirements </a> </em>
 
 </table>
 
-<h3 id="numaflow.numaproj.io/v1alpha1.GetServingPipelineResourceReq">
-
-GetServingPipelineResourceReq
-</h3>
-
-<p>
-
-</p>
-
-<table>
-
-<thead>
-
-<tr>
-
-<th>
-
-Field
-</th>
-
-<th>
-
-Description
-</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-<tr>
-
-<td>
-
-<code>ISBSvcConfig</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.BufferServiceConfig">
-BufferServiceConfig </a> </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>Image</code></br> <em> string </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>PullPolicy</code></br> <em>
-<a href="https://v1-18.docs.kubernetes.io/docs/reference/generated/kubernetes-api/v1.18/#pullpolicy-v1-core">
-Kubernetes core/v1.PullPolicy </a> </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>Env</code></br> <em>
-<a href="https://v1-18.docs.kubernetes.io/docs/reference/generated/kubernetes-api/v1.18/#envvar-v1-core">
-\[\]Kubernetes core/v1.EnvVar </a> </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>DefaultResources</code></br> <em>
-<a href="https://v1-18.docs.kubernetes.io/docs/reference/generated/kubernetes-api/v1.18/#resourcerequirements-v1-core">
-Kubernetes core/v1.ResourceRequirements </a> </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-</tbody>
-
-</table>
-
 <h3 id="numaflow.numaproj.io/v1alpha1.GetSideInputDeploymentReq">
 
 GetSideInputDeploymentReq
@@ -4202,19 +4069,6 @@ Kubernetes core/v1.PullPolicy </a> </em>
 <td>
 
 <code>SideInputsStoreName</code></br> <em> string </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>ServingSourceStreamName</code></br> <em> string </em>
 </td>
 
 <td>
@@ -8749,8 +8603,7 @@ PipelineSpec
 
 (<em>Appears on:</em>
 <a href="#numaflow.numaproj.io/v1alpha1.GetVertexPodSpecReq">GetVertexPodSpecReq</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.Pipeline">Pipeline</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelineSpec">ServingPipelineSpec</a>)
+<a href="#numaflow.numaproj.io/v1alpha1.Pipeline">Pipeline</a>)
 </p>
 
 <p>
@@ -9223,8 +9076,7 @@ Ports
 <p>
 
 (<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.HTTPSource">HTTPSource</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec">ServingSpec</a>)
+<a href="#numaflow.numaproj.io/v1alpha1.HTTPSource">HTTPSource</a>)
 </p>
 
 <p>
@@ -11897,645 +11749,6 @@ decisions.
 
 </table>
 
-<h3 id="numaflow.numaproj.io/v1alpha1.ServeSink">
-
-ServeSink
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.AbstractSink">AbstractSink</a>)
-</p>
-
-<p>
-
-</p>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingPipeline">
-
-ServingPipeline
-</h3>
-
-<p>
-
-</p>
-
-<table>
-
-<thead>
-
-<tr>
-
-<th>
-
-Field
-</th>
-
-<th>
-
-Description
-</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-<tr>
-
-<td>
-
-<code>metadata</code></br> <em>
-<a href="https://v1-18.docs.kubernetes.io/docs/reference/generated/kubernetes-api/v1.18/#objectmeta-v1-meta">
-Kubernetes meta/v1.ObjectMeta </a> </em>
-</td>
-
-<td>
-
-Refer to the Kubernetes API documentation for the fields of the
-<code>metadata</code> field.
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>spec</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelineSpec">
-ServingPipelineSpec </a> </em>
-</td>
-
-<td>
-
-<br/> <br/>
-<table>
-
-<tr>
-
-<td>
-
-<code>serving</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec"> ServingSpec </a>
-</em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>pipeline</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.PipelineSpec"> PipelineSpec </a>
-</em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-</table>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>status</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelineStatus">
-ServingPipelineStatus </a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-</tbody>
-
-</table>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingPipelinePhase">
-
-ServingPipelinePhase (<code>string</code> alias)
-</p>
-
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelineStatus">ServingPipelineStatus</a>)
-</p>
-
-<p>
-
-</p>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingPipelineSpec">
-
-ServingPipelineSpec
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipeline">ServingPipeline</a>)
-</p>
-
-<p>
-
-</p>
-
-<table>
-
-<thead>
-
-<tr>
-
-<th>
-
-Field
-</th>
-
-<th>
-
-Description
-</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-<tr>
-
-<td>
-
-<code>serving</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec"> ServingSpec </a>
-</em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>pipeline</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.PipelineSpec"> PipelineSpec </a>
-</em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-</tbody>
-
-</table>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingPipelineStatus">
-
-ServingPipelineStatus
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipeline">ServingPipeline</a>)
-</p>
-
-<p>
-
-</p>
-
-<table>
-
-<thead>
-
-<tr>
-
-<th>
-
-Field
-</th>
-
-<th>
-
-Description
-</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-<tr>
-
-<td>
-
-<code>Status</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.Status"> Status </a> </em>
-</td>
-
-<td>
-
-<p>
-
-(Members of <code>Status</code> are embedded into this type.)
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>phase</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelinePhase">
-ServingPipelinePhase </a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>message</code></br> <em> string </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>lastUpdated</code></br> <em>
-<a href="https://v1-18.docs.kubernetes.io/docs/reference/generated/kubernetes-api/v1.18/#time-v1-meta">
-Kubernetes meta/v1.Time </a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>observedGeneration</code></br> <em> int64 </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-The generation observed by the ServingPipeline controller.
-</p>
-
-</td>
-
-</tr>
-
-</tbody>
-
-</table>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingSource">
-
-ServingSource
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.Source">Source</a>)
-</p>
-
-<p>
-
-<p>
-
-ServingSource is the source vertex for ServingPipeline and should be
-used only with ServingPipeline.
-</p>
-
-</p>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingSpec">
-
-ServingSpec
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelineSpec">ServingPipelineSpec</a>)
-</p>
-
-<p>
-
-</p>
-
-<table>
-
-<thead>
-
-<tr>
-
-<th>
-
-Field
-</th>
-
-<th>
-
-Description
-</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-<tr>
-
-<td>
-
-<code>auth</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.Authorization"> Authorization
-</a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>service</code></br> <em> bool </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-Whether to create a ClusterIP Service
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>ports</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.Ports"> Ports </a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-Ports to listen on, default we will use 8443 for HTTPS. To start http
-server the http port should be explicitly set.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>msgIDHeaderKey</code></br> <em> string </em>
-</td>
-
-<td>
-
-<p>
-
-The header key from which the message id will be extracted
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>requestTimeoutSeconds</code></br> <em> uint32 </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-Request timeout in seconds. Default value is 120 seconds.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>store</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingStore"> ServingStore </a>
-</em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>containerTemplate</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ContainerTemplate">
-ContainerTemplate </a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-Container template for the serving container.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>replicas</code></br> <em> int32 </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-<p>
-
-Initial replicas of the serving server deployment.
-</p>
-
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
-<code>AbstractPodTemplate</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.AbstractPodTemplate">
-AbstractPodTemplate </a> </em>
-</td>
-
-<td>
-
-<p>
-
-(Members of <code>AbstractPodTemplate</code> are embedded into this
-type.)
-</p>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-</tbody>
-
-</table>
-
-<h3 id="numaflow.numaproj.io/v1alpha1.ServingStore">
-
-ServingStore
-</h3>
-
-<p>
-
-(<em>Appears on:</em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSpec">ServingSpec</a>)
-</p>
-
-<p>
-
-<p>
-
-ServingStore defines information of a Serving Store used in a pipeline
-</p>
-
-</p>
-
-<table>
-
-<thead>
-
-<tr>
-
-<th>
-
-Field
-</th>
-
-<th>
-
-Description
-</th>
-
-</tr>
-
-</thead>
-
-<tbody>
-
-<tr>
-
-<td>
-
-<code>container</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.Container"> Container </a> </em>
-</td>
-
-<td>
-
-</td>
-
-</tr>
-
-</tbody>
-
-</table>
-
 <h3 id="numaflow.numaproj.io/v1alpha1.SessionWindow">
 
 SessionWindow
@@ -13278,22 +12491,6 @@ JetStreamSource </a> </em>
 
 <td>
 
-<code>serving</code></br> <em>
-<a href="#numaflow.numaproj.io/v1alpha1.ServingSource"> ServingSource
-</a> </em>
-</td>
-
-<td>
-
-<em>(Optional)</em>
-</td>
-
-</tr>
-
-<tr>
-
-<td>
-
 <code>pulsar</code></br> <em>
 <a href="#numaflow.numaproj.io/v1alpha1.PulsarSource"> PulsarSource </a>
 </em>
@@ -13302,6 +12499,11 @@ JetStreamSource </a> </em>
 <td>
 
 <em>(Optional)</em>
+<p>
+
+protobuf field 8 was used by the removed serving source, do not reuse.
+</p>
+
 </td>
 
 </tr>
@@ -13772,7 +12974,6 @@ Status
 <a href="#numaflow.numaproj.io/v1alpha1.InterStepBufferServiceStatus">InterStepBufferServiceStatus</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.MonoVertexStatus">MonoVertexStatus</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.PipelineStatus">PipelineStatus</a>,
-<a href="#numaflow.numaproj.io/v1alpha1.ServingPipelineStatus">ServingPipelineStatus</a>,
 <a href="#numaflow.numaproj.io/v1alpha1.VertexStatus">VertexStatus</a>)
 </p>
 

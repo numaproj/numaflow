@@ -1,7 +1,6 @@
 use crate::mapper::map::MapHandle;
 use crate::shared::grpc;
 use crate::shared::test_utils::server::{TestServerHandle, get_rand_str, start_server};
-use crate::tracker::Tracker;
 use numaflow::shared::ServerExtras;
 use numaflow::{batchmap, map, mapstream};
 use numaflow_pb::clients::map::map_client::MapClient;
@@ -23,7 +22,6 @@ impl MapperTestHandle {
     /// Initializes the mapper handle and server handle (for the mapper server).
     pub(crate) async fn create_mapper<M>(
         map_svc: M,
-        tracker: Tracker,
         map_mode: MapMode,
         batch_size: usize,
         read_timeout: Duration,
@@ -53,7 +51,6 @@ impl MapperTestHandle {
             graceful_timeout,
             concurrency,
             client,
-            tracker.clone(),
             None,
         )
         .await
@@ -70,7 +67,6 @@ impl MapperTestHandle {
     /// Initializes the mapper handle and server handle (for the batch mapper server).
     pub(crate) async fn create_batch_mapper<M>(
         map_svc: M,
-        tracker: Tracker,
         map_mode: MapMode,
         batch_size: usize,
         read_timeout: Duration,
@@ -100,7 +96,6 @@ impl MapperTestHandle {
             graceful_timeout,
             concurrency,
             client,
-            tracker.clone(),
             None,
         )
         .await
@@ -117,7 +112,6 @@ impl MapperTestHandle {
     /// Initializes the mapper handle and server handle (for the map streamer server).
     pub(crate) async fn create_map_streamer<M>(
         map_svc: M,
-        tracker: Tracker,
         map_mode: MapMode,
         batch_size: usize,
         read_timeout: Duration,
@@ -147,7 +141,6 @@ impl MapperTestHandle {
             graceful_timeout,
             concurrency,
             client,
-            tracker.clone(),
             None,
         )
         .await

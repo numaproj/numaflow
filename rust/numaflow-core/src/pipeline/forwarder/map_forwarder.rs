@@ -21,7 +21,6 @@ use crate::typ::{
 };
 use crate::watermark::WatermarkHandle;
 use crate::{Result, shared};
-use serving::callback::CallbackHandler;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
@@ -107,24 +106,11 @@ pub async fn start_map_forwarder(
     map_vtx_config: MapVtxConfig,
     metrics_state: MetricsState,
 ) -> Result<()> {
-    let serving_callback_handler = if let Some(cb_cfg) = &config.callback_config {
-        let store = isb_factory
-            .create_kv_store(cb_cfg.callback_store.to_string())
-            .await?;
-        Some(CallbackHandler::new(
-            config.vertex_name,
-            store,
-            cb_cfg.callback_concurrency,
-        ))
-    } else {
-        None
-    };
-
     if config.from_vertex_config.is_empty() {
         return Err(Error::Config("No from vertex config found".to_string()));
     }
 
-    let tracker = Tracker::new(serving_callback_handler.clone(), cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
 
     let writers = isb_factory
         .create_writers(
@@ -285,7 +271,6 @@ where
             context.config.read_timeout,
             context.config.graceful_shutdown_time,
             map_vtx_config.clone(),
-            context.tracker.clone(),
             context.cln_token.clone(),
         )
         .await?;

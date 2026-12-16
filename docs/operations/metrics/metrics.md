@@ -452,7 +452,6 @@ Prometheus text format across all components
 | ---------------------------------------- | ----------------------- |
 | Vertex pods (`/metrics`)                 | OpenMetrics text format |
 | MonoVertex pods (`/metrics`)             | OpenMetrics text format |
-| Serving component (`/metrics`)           | OpenMetrics text format |
 | Pipeline Daemon (`/metrics`)             | Prometheus text format  |
 | MonoVertex Daemon (`/metrics`)           | Prometheus text format  |
 | Controller Manager (`/metrics`)          | Prometheus text format  |

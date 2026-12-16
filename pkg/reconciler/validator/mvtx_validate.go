@@ -37,9 +37,6 @@ func ValidateMonoVertex(mvtx *dfv1.MonoVertex) error {
 	if mvtx.Spec.Source == nil {
 		return fmt.Errorf("source is not defined")
 	}
-	if mvtx.Spec.Source.Serving != nil {
-		return fmt.Errorf("serving source is not supported with Monovertex yet")
-	}
 	if mvtx.GetStreaming() && mvtx.Spec.Source.Kafka != nil {
 		return fmt.Errorf("built-in Kafka source is not supported with streaming=true: " +
 			"the Kafka source commits offsets cumulatively (highest offset per partition), " +

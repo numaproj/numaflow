@@ -21,7 +21,6 @@ use crate::typ::{
 use crate::watermark::WatermarkHandle;
 use crate::watermark::source::SourceWatermarkHandle;
 use crate::{error, shared};
-use serving::callback::CallbackHandler;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
@@ -75,20 +74,7 @@ pub(crate) async fn start_source_forwarder(
     source_config: SourceVtxConfig,
     metrics_state: MetricsState,
 ) -> error::Result<()> {
-    let serving_callback_handler = if let Some(cb_cfg) = &config.callback_config {
-        let store = isb_factory
-            .create_kv_store(cb_cfg.callback_store.to_string())
-            .await?;
-        Some(CallbackHandler::new(
-            config.vertex_name,
-            store,
-            cb_cfg.callback_concurrency,
-        ))
-    } else {
-        None
-    };
-
-    let tracker = Tracker::new(serving_callback_handler, cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
 
     let writers = isb_factory
         .create_writers(
@@ -127,7 +113,6 @@ pub(crate) async fn start_source_forwarder(
         config.batch_size,
         config.graceful_shutdown_time,
         source_config.transformer_config.clone(),
-        tracker.clone(),
         cln_token.clone(),
     )
     .await?;
@@ -403,7 +388,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 100;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the UD source
@@ -495,7 +480,7 @@ mod simple_buffer_tests {
         const NUM_PARTITIONS: usize = 5;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the UD source
@@ -635,7 +620,7 @@ mod simple_buffer_tests {
         const MESSAGE_COUNT: usize = 50;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let batch_size = 10;
 
         // Create the UD source with transformer
@@ -848,7 +833,7 @@ mod tests {
     async fn test_source_forwarder() {
         // create the source which produces x number of messages
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
 
         // create a transformer
         let (st_shutdown_tx, st_shutdown_rx) = oneshot::channel();
@@ -871,16 +856,9 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let client =
             SourceTransformClient::new(create_rpc_channel(sock_file.clone()).await.unwrap());
-        let transformer = Transformer::new(
-            10,
-            10,
-            Duration::from_secs(10),
-            client,
-            tracker.clone(),
-            None,
-        )
-        .await
-        .unwrap();
+        let transformer = Transformer::new(10, 10, Duration::from_secs(10), client, None)
+            .await
+            .unwrap();
 
         let (src_shutdown_tx, src_shutdown_rx) = oneshot::channel();
         let tmp_dir = TempDir::new().unwrap();
