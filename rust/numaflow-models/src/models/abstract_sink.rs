@@ -26,8 +26,6 @@ pub struct AbstractSink {
     pub log: Option<Box<crate::models::Log>>,
     #[serde(rename = "pulsar", skip_serializing_if = "Option::is_none")]
     pub pulsar: Option<Box<crate::models::PulsarSink>>,
-    #[serde(rename = "serve", skip_serializing_if = "Option::is_none")]
-    pub serve: Option<Box<crate::models::ServeSink>>,
     #[serde(rename = "sqs", skip_serializing_if = "Option::is_none")]
     pub sqs: Option<Box<crate::models::SqsSink>>,
     #[serde(rename = "udsink", skip_serializing_if = "Option::is_none")]
@@ -41,7 +39,6 @@ impl AbstractSink {
             kafka: None,
             log: None,
             pulsar: None,
-            serve: None,
             sqs: None,
             udsink: None,
         }

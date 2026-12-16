@@ -40,10 +40,6 @@ func (c *FakeNumaflowV1alpha1) Pipelines(namespace string) v1alpha1.PipelineInte
 	return newFakePipelines(c, namespace)
 }
 
-func (c *FakeNumaflowV1alpha1) ServingPipelines(namespace string) v1alpha1.ServingPipelineInterface {
-	return newFakeServingPipelines(c, namespace)
-}
-
 func (c *FakeNumaflowV1alpha1) Vertices(namespace string) v1alpha1.VertexInterface {
 	return newFakeVertices(c, namespace)
 }

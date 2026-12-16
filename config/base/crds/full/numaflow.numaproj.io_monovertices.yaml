@@ -4156,8 +4156,6 @@ spec:
                         - serverAddr
                         - topic
                         type: object
-                      serve:
-                        type: object
                       sqs:
                         properties:
                           assumeRole:
@@ -5138,8 +5136,6 @@ spec:
                         - serverAddr
                         - topic
                         type: object
-                      serve:
-                        type: object
                       sqs:
                         properties:
                           assumeRole:
@@ -5594,8 +5590,6 @@ spec:
                       onFailure:
                         default: retry
                         type: string
-                    type: object
-                  serve:
                     type: object
                   sqs:
                     properties:
@@ -6612,8 +6606,6 @@ spec:
                     - serverAddr
                     - subscriptionName
                     - topic
-                    type: object
-                  serving:
                     type: object
                   sqs:
                     properties:
