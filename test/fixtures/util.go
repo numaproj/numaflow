@@ -206,36 +206,6 @@ statefulSetWatch:
 	}
 }
 
-func WaitForServingPipelineRunning(ctx context.Context, servingPipelineClient flowpkg.ServingPipelineInterface, servingPipelineName string, timeout time.Duration) error {
-	fieldSelector := "metadata.name=" + servingPipelineName
-	opts := metav1.ListOptions{FieldSelector: fieldSelector}
-	watch, err := servingPipelineClient.Watch(ctx, opts)
-	if err != nil {
-		return err
-	}
-	defer watch.Stop()
-	timeoutCh := make(chan bool, 1)
-	go func() {
-		time.Sleep(timeout)
-		timeoutCh <- true
-	}()
-	for {
-		select {
-		case event := <-watch.ResultChan():
-			i, ok := event.Object.(*dfv1.ServingPipeline)
-			if ok {
-				if i.Status.Phase == dfv1.ServingPipelinePhaseRunning {
-					return nil
-				}
-			} else {
-				return fmt.Errorf("not ServingPipeline")
-			}
-		case <-timeoutCh:
-			return fmt.Errorf("timeout after %v waiting for Pipeline running", timeout)
-		}
-	}
-}
-
 func WaitForPipelineRunning(ctx context.Context, pipelineClient flowpkg.PipelineInterface, pipelineName string, timeout time.Duration) error {
 	fieldSelector := "metadata.name=" + pipelineName
 	opts := metav1.ListOptions{FieldSelector: fieldSelector}
@@ -479,26 +449,6 @@ func WaitForMvtxDaemonPodsRunning(kubeClient kubernetes.Interface, namespace, mv
 		ok := len(podList.Items) > 0
 		for _, p := range podList.Items {
 			ok = ok && p.Status.Phase == corev1.PodRunning
-		}
-		if ok {
-			return nil
-		}
-		time.Sleep(2 * time.Second)
-	}
-}
-
-func WaitForServingServerPodsRunning(kubeClient kubernetes.Interface, namespace, servingPipelineName string, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	labelSelector := fmt.Sprintf("%s=%s,%s=%s", dfv1.KeyServingPipelineName, servingPipelineName, dfv1.KeyComponent, dfv1.ComponentServingServer)
-	for {
-		podList, err := kubeClient.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labelSelector, FieldSelector: "status.phase=Running"})
-		if err != nil {
-			return fmt.Errorf("error getting serving server pod list: %w", err)
-		}
-		ok := len(podList.Items) > 0
-		for _, p := range podList.Items {
-			ok = ok && isPodReady(p)
 		}
 		if ok {
 			return nil

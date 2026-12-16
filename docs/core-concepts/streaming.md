@@ -50,7 +50,6 @@ Maintains a sorted map (BTreeMap) of all in-flight messages per partition. Used 
 
 - Track message completion for ACK/NACK
 - Compute the lowest watermark among all in-flight messages
-- Handle serving callbacks
 
 ### Watermark Computation
 Ensures temporal correctness by tracking event-time progress and publishing watermarks to downstream vertices.
