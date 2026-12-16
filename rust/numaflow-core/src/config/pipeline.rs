@@ -4,13 +4,11 @@ use std::time::Duration;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use numaflow_models::models::{ForwardConditions, Vertex};
-use serde::Deserialize;
 use serde_json::from_slice;
 use tracing::info;
 
-use super::{ENV_NUMAFLOW_SERVING_RESPONSE_STORE, ENV_READ_AHEAD};
+use super::ENV_READ_AHEAD;
 use crate::Result;
-use crate::config::ENV_NUMAFLOW_SERVING_SPEC;
 use crate::config::components::metrics::MetricsConfig;
 use crate::config::components::ratelimit::RateLimitConfig;
 use crate::config::components::reduce::{ReducerConfig, StorageConfig};
@@ -42,8 +40,6 @@ const DEFAULT_MAP_SOCKET: &str = "/var/run/numaflow/map.sock";
 pub(crate) const DEFAULT_BATCH_MAP_SOCKET: &str = "/var/run/numaflow/batchmap.sock";
 pub(crate) const DEFAULT_STREAM_MAP_SOCKET: &str = "/var/run/numaflow/mapstream.sock";
 const DEFAULT_MAP_SERVER_INFO_FILE: &str = "/var/run/numaflow/mapper-server-info";
-const DEFAULT_SERVING_STORE_SOCKET: &str = "/var/run/numaflow/serving.sock";
-const DEFAULT_SERVING_STORE_SERVER_INFO_FILE: &str = "/var/run/numaflow/serving-server-info";
 pub(crate) const VERTEX_TYPE_SOURCE: &str = "Source";
 pub(crate) const VERTEX_TYPE_SINK: &str = "Sink";
 pub(crate) const VERTEX_TYPE_MAP_UDF: &str = "MapUDF";
@@ -168,7 +164,6 @@ pub(crate) struct SinkVtxConfig {
     pub(crate) sink_config: SinkConfig,
     pub(crate) fb_sink_config: Option<SinkConfig>,
     pub(crate) on_success_sink_config: Option<SinkConfig>,
-    pub(crate) serving_store_config: Option<ServingStoreType>,
 }
 
 #[derive(Debug, Clone)]
@@ -184,35 +179,6 @@ pub(crate) struct ReduceVtxConfig {
     pub(crate) keyed: bool,
     pub(crate) reducer_config: ReducerConfig,
     pub(crate) wal_storage_config: Option<StorageConfig>,
-}
-
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) enum ServingStoreType {
-    UserDefined(UserDefinedStoreConfig),
-    Nats(NatsStoreConfig),
-}
-
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct UserDefinedStoreConfig {
-    pub(crate) grpc_max_message_size: usize,
-    pub(crate) socket_path: String,
-    pub(crate) server_info_path: String,
-}
-
-#[derive(Debug, Deserialize, Clone, PartialEq)]
-pub(crate) struct NatsStoreConfig {
-    /// Response (or result) Store Name.
-    pub(crate) rs_store_name: String,
-}
-
-impl Default for UserDefinedStoreConfig {
-    fn default() -> Self {
-        Self {
-            grpc_max_message_size: DEFAULT_GRPC_MAX_MESSAGE_SIZE,
-            socket_path: DEFAULT_SERVING_STORE_SOCKET.to_string(),
-            server_info_path: DEFAULT_SERVING_STORE_SERVER_INFO_FILE.to_string(),
-        }
-    }
 }
 
 impl std::fmt::Display for VertexConfig {
@@ -296,8 +262,6 @@ impl PipelineConfig {
                     ENV_NUMAFLOW_ISBSVC_JETSTREAM_PASSWORD,
                     ENV_NUMAFLOW_ISBSVC_JETSTREAM_TLS_ENABLED,
                     ENV_WRITE_CONCURRENCY_SIZE,
-                    ENV_NUMAFLOW_SERVING_SPEC,
-                    ENV_NUMAFLOW_SERVING_RESPONSE_STORE,
                     ENV_NUMAFLOW_GRACEFUL_TIMEOUT_SECS,
                     ENV_READ_AHEAD,
                 ]
@@ -364,138 +328,101 @@ impl PipelineConfig {
 
         let to_edges = vertex_obj.spec.to_edges.unwrap_or_default();
 
-        let (vertex, vertex_type): (VertexConfig, VertexType) = if let Some(source) =
-            vertex_obj.spec.source
-        {
-            let transformer_config = source.transformer.as_ref().map(|t| TransformerConfig {
-                concurrency,
-                transformer_type: TransformerType::UserDefined(Default::default()),
-                retry_config: t
-                    .retry_strategy
-                    .clone()
-                    .map(|retry_strategy| Box::new(RetryConfig::from(retry_strategy))),
-            });
-
-            let source = SourceSpec::new(pipeline_name.clone(), vertex_name.clone(), source);
-            let source_type: SourceType = source.try_into()?;
-
-            (
-                VertexConfig::Source(SourceVtxConfig {
-                    source_config: SourceConfig {
-                        // Read-ahead defaults to false for source vertices (the controller injects
-                        // this default; we mirror it here for completeness if the env is missing).
-                        read_ahead: env_vars
-                            .get(ENV_READ_AHEAD)
-                            .map(String::as_str)
-                            .unwrap_or("false")
-                            .parse()
-                            .unwrap_or(false),
-                        source_type,
-                    },
-                    transformer_config,
-                }),
-                VertexType::Source,
-            )
-        } else if let Some(sink) = vertex_obj.spec.sink {
-            let fb_sink_config = if sink.fallback.as_ref().is_some() {
-                Some(SinkConfig {
-                    sink_type: SinkType::fallback_sinktype(&sink)?,
-                    retry_config: None,
-                })
-            } else {
-                None
-            };
-
-            let on_success_sink_config = if sink.on_success.as_ref().is_some() {
-                Some(SinkConfig {
-                    sink_type: SinkType::on_success_sinktype(&sink)?,
-                    retry_config: None,
-                })
-            } else {
-                None
-            };
-
-            let serving_store_config = if let Some(serving_spec) =
-                env_vars.get(ENV_NUMAFLOW_SERVING_SPEC)
-            {
-                let serving_spec_decoded = BASE64_STANDARD
-                    .decode(serving_spec.as_bytes())
-                    .map_err(|e| {
-                        Error::Config(
-                            format!(
-                                "Failed to base64 decode value of environment variable '{ENV_NUMAFLOW_SERVING_SPEC}'. value='{serving_spec}'. Err={e:?}"
-                            )
-                        )
-                    })?;
-                let serving_spec: numaflow_models::models::ServingSpec =
-                    from_slice(serving_spec_decoded.as_slice()).map_err(|e| {
-                        Error::Config(
-                            format!(
-                                "Failed to base64 decode value of environment variable '{ENV_NUMAFLOW_SERVING_SPEC}'. value='{serving_spec}'. Err={e:?}"
-                            )
-                        )
-                    })?;
-
-                if serving_spec.store.is_none() {
-                    let rs_kv_store = get_var(ENV_NUMAFLOW_SERVING_RESPONSE_STORE)?;
-                    Some(ServingStoreType::Nats(NatsStoreConfig {
-                        rs_store_name: rs_kv_store,
-                    }))
-                } else {
-                    Some(ServingStoreType::UserDefined(
-                        UserDefinedStoreConfig::default(),
-                    ))
-                }
-            } else {
-                None
-            };
-
-            (
-                VertexConfig::Sink(Box::new(SinkVtxConfig {
-                    sink_config: SinkConfig {
-                        sink_type: SinkType::primary_sinktype(&sink)?,
-                        retry_config: sink.retry_strategy.clone().map(|retry| retry.into()),
-                    },
-                    fb_sink_config,
-                    on_success_sink_config,
-                    serving_store_config,
-                })),
-                VertexType::Sink,
-            )
-        } else if let Some(udf) = vertex_obj.spec.udf {
-            if let Some(group_by) = &udf.group_by {
-                // This is a reduce vertex
-                let storage_config = group_by.storage.as_ref().and_then(|storage| {
-                    if storage.no_store.is_some() {
-                        None
-                    } else {
-                        Some(Default::default())
-                    }
+        let (vertex, vertex_type): (VertexConfig, VertexType) =
+            if let Some(source) = vertex_obj.spec.source {
+                let transformer_config = source.transformer.as_ref().map(|t| TransformerConfig {
+                    concurrency,
+                    transformer_type: TransformerType::UserDefined(Default::default()),
+                    retry_config: t
+                        .retry_strategy
+                        .clone()
+                        .map(|retry_strategy| Box::new(RetryConfig::from(retry_strategy))),
                 });
 
+                let source = SourceSpec::new(pipeline_name.clone(), vertex_name.clone(), source);
+                let source_type: SourceType = source.try_into()?;
+
                 (
-                    VertexConfig::Reduce(ReduceVtxConfig {
-                        keyed: group_by.keyed.unwrap_or(true),
-                        reducer_config: group_by.try_into()?,
-                        wal_storage_config: storage_config,
+                    VertexConfig::Source(SourceVtxConfig {
+                        source_config: SourceConfig {
+                            // Read-ahead defaults to false for source vertices (the controller injects
+                            // this default; we mirror it here for completeness if the env is missing).
+                            read_ahead: env_vars
+                                .get(ENV_READ_AHEAD)
+                                .map(String::as_str)
+                                .unwrap_or("false")
+                                .parse()
+                                .unwrap_or(false),
+                            source_type,
+                        },
+                        transformer_config,
                     }),
-                    VertexType::ReduceUDF,
+                    VertexType::Source,
                 )
+            } else if let Some(sink) = vertex_obj.spec.sink {
+                let fb_sink_config = if sink.fallback.as_ref().is_some() {
+                    Some(SinkConfig {
+                        sink_type: SinkType::fallback_sinktype(&sink)?,
+                        retry_config: None,
+                    })
+                } else {
+                    None
+                };
+
+                let on_success_sink_config = if sink.on_success.as_ref().is_some() {
+                    Some(SinkConfig {
+                        sink_type: SinkType::on_success_sinktype(&sink)?,
+                        retry_config: None,
+                    })
+                } else {
+                    None
+                };
+
+                (
+                    VertexConfig::Sink(Box::new(SinkVtxConfig {
+                        sink_config: SinkConfig {
+                            sink_type: SinkType::primary_sinktype(&sink)?,
+                            retry_config: sink.retry_strategy.clone().map(|retry| retry.into()),
+                        },
+                        fb_sink_config,
+                        on_success_sink_config,
+                    })),
+                    VertexType::Sink,
+                )
+            } else if let Some(udf) = vertex_obj.spec.udf {
+                if let Some(group_by) = &udf.group_by {
+                    // This is a reduce vertex
+                    let storage_config = group_by.storage.as_ref().and_then(|storage| {
+                        if storage.no_store.is_some() {
+                            None
+                        } else {
+                            Some(Default::default())
+                        }
+                    });
+
+                    (
+                        VertexConfig::Reduce(ReduceVtxConfig {
+                            keyed: group_by.keyed.unwrap_or(true),
+                            reducer_config: group_by.try_into()?,
+                            wal_storage_config: storage_config,
+                        }),
+                        VertexType::ReduceUDF,
+                    )
+                } else {
+                    // This is a map vertex
+                    (
+                        VertexConfig::Map(MapVtxConfig {
+                            concurrency,
+                            map_type: udf.try_into()?,
+                        }),
+                        VertexType::MapUDF,
+                    )
+                }
             } else {
-                // This is a map vertex
-                (
-                    VertexConfig::Map(MapVtxConfig {
-                        concurrency,
-                        map_type: udf.try_into()?,
-                    }),
-                    VertexType::MapUDF,
-                )
-            }
-        } else {
-            return Err(Error::Config(
-                "Only source, sink, map, and reduce are supported".to_string(),
-            ));
-        };
+                return Err(Error::Config(
+                    "Only source, sink, map, and reduce are supported".to_string(),
+                ));
+            };
 
         let rate_limit: Option<RateLimitConfig> = if vertex_type == VertexType::ReduceUDF {
             None
@@ -805,7 +732,6 @@ mod tests {
                         (SinkType::Blackhole(actual), SinkType::Blackhole(expected)) => {
                             assert_eq!(actual, expected)
                         }
-                        (SinkType::Serve, SinkType::Serve) => {}
                         (SinkType::UserDefined(actual), SinkType::UserDefined(expected)) => {
                             assert_eq!(actual, expected)
                         }
@@ -846,7 +772,6 @@ mod tests {
                         }
                     }
                 }
-                assert_eq!(actual.serving_store_config, expected.serving_store_config);
             }
             (VertexConfig::Map(actual), VertexConfig::Map(expected)) => {
                 assert_eq!(actual, expected)
@@ -944,7 +869,6 @@ mod tests {
             },
             fb_sink_config: None,
             on_success_sink_config: None,
-            serving_store_config: None,
         }));
         assert_eq!(sink_type.to_string(), "Sink");
     }
@@ -974,14 +898,7 @@ mod tests {
     fn test_pipeline_config_load_sink_vertex() {
         let pipeline_cfg_base64 = "eyJtZXRhZGF0YSI6eyJuYW1lIjoic2ltcGxlLXBpcGVsaW5lLW91dCIsIm5hbWVzcGFjZSI6ImRlZmF1bHQiLCJjcmVhdGlvblRpbWVzdGFtcCI6bnVsbH0sInNwZWMiOnsibmFtZSI6Im91dCIsInNpbmsiOnsiYmxhY2tob2xlIjp7fSwicmV0cnlTdHJhdGVneSI6eyJvbkZhaWx1cmUiOiJyZXRyeSJ9fSwibGltaXRzIjp7InJlYWRCYXRjaFNpemUiOjUwMCwicmVhZFRpbWVvdXQiOiIxcyIsImJ1ZmZlck1heExlbmd0aCI6MzAwMDAsImJ1ZmZlclVzYWdlTGltaXQiOjgwfSwic2NhbGUiOnsibWluIjoxfSwidXBkYXRlU3RyYXRlZ3kiOnsidHlwZSI6IlJvbGxpbmdVcGRhdGUiLCJyb2xsaW5nVXBkYXRlIjp7Im1heFVuYXZhaWxhYmxlIjoiMjUlIn19LCJwaXBlbGluZU5hbWUiOiJzaW1wbGUtcGlwZWxpbmUiLCJpbnRlclN0ZXBCdWZmZXJTZXJ2aWNlTmFtZSI6IiIsInJlcGxpY2FzIjowLCJmcm9tRWRnZXMiOlt7ImZyb20iOiJpbiIsInRvIjoib3V0IiwiY29uZGl0aW9ucyI6bnVsbCwiZnJvbVZlcnRleFR5cGUiOiJTb3VyY2UiLCJmcm9tVmVydGV4TGltaXRzIjp7InJlYWRCYXRjaFNpemUiOjUwMCwicmVhZFRpbWVvdXQiOiIxcyIsImJ1ZmZlck1heExlbmd0aCI6MzAwMDAsImJ1ZmZlclVzYWdlTGltaXQiOjgwfSwidG9WZXJ0ZXhUeXBlIjoiU2luayIsInRvVmVydGV4TGltaXRzIjp7InJlYWRCYXRjaFNpemUiOjUwMCwicmVhZFRpbWVvdXQiOiIxcyIsImJ1ZmZlck1heExlbmd0aCI6MzAwMDAsImJ1ZmZlclVzYWdlTGltaXQiOjgwfSwicGFydGl0aW9ucyI6MX1dLCJ3YXRlcm1hcmsiOnsibWF4RGVsYXkiOiIwcyJ9fSwic3RhdHVzIjp7InBoYXNlIjoiIiwicmVwbGljYXMiOjAsImRlc2lyZWRSZXBsaWNhcyI6MCwibGFzdFNjYWxlZEF0IjpudWxsfX0=".to_string();
 
-        let env_vars = [
-            ("NUMAFLOW_ISBSVC_JETSTREAM_URL", "localhost:4222"),
-            (
-                "NUMAFLOW_SERVING_SPEC",
-                "eyJhdXRoIjpudWxsLCJzZXJ2aWNlIjp0cnVlLCJtc2dJREhlYWRlcktleSI6IlgtTnVtYWZsb3ctSWQifQ==",
-            ),
-            ("NUMAFLOW_SERVING_RESPONSE_STORE", "test-kv-store"),
-        ];
+        let env_vars = [("NUMAFLOW_ISBSVC_JETSTREAM_URL", "localhost:4222")];
         let pipeline_config = PipelineConfig::load(pipeline_cfg_base64, env_vars).unwrap();
 
         let expected = PipelineConfig {
@@ -1018,9 +935,6 @@ mod tests {
                 },
                 fb_sink_config: None,
                 on_success_sink_config: None,
-                serving_store_config: Some(ServingStoreType::Nats(NatsStoreConfig {
-                    rs_store_name: "test-kv-store".into(),
-                })),
             })),
             vertex_type: VertexType::Sink,
             metrics_config: MetricsConfig {

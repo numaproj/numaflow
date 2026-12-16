@@ -16,7 +16,6 @@ use tracing::warn;
 pub(super) struct SinkActorResponse {
     pub(super) failed: Vec<Message>,
     pub(super) fallback: Vec<Message>,
-    pub(super) serving: Vec<Message>,
     pub(super) dropped: Vec<Message>,
     pub(super) on_success: Vec<Message>,
     pub(super) nacked: Vec<Message>,
@@ -53,7 +52,7 @@ where
     }
 
     /// Invokes the sink and retries only failed messages until success or retry limit.
-    /// Returns categorized messages: success, failed, fallback, serving, and dropped.
+    /// Returns categorized messages: success, failed, fallback, and dropped.
     async fn write_messages_with_retry(
         &mut self,
         messages: Vec<Message>,
@@ -66,7 +65,6 @@ where
         // State to accumulate outcomes across retries
         let mut messages_to_retry = messages;
         let mut fallback_messages = Vec::new();
-        let mut serving_messages = Vec::new();
         let mut dropped_messages = Vec::new();
         let mut on_success_messages = Vec::new();
         let mut nacked_messages = Vec::new();
@@ -124,12 +122,10 @@ where
                     Some(ResponseStatusFromSink::Fallback) => {
                         fallback_messages.push(msg);
                     }
-                    Some(ResponseStatusFromSink::Serve(serve_response)) => {
-                        let mut msg = msg;
-                        if let Some(serve_response) = serve_response {
-                            msg.value = serve_response.into();
-                        }
-                        serving_messages.push(msg);
+                    Some(ResponseStatusFromSink::Serve) => {
+                        return Err(Error::Sink(format!(
+                            "sink returned SERVE status for message id: {msg_id}, serving is no longer supported"
+                        )));
                     }
                     Some(ResponseStatusFromSink::OnSuccess(on_success_msg)) => {
                         if let Some(on_success_msg) = on_success_msg {
@@ -203,7 +199,6 @@ where
                 return Ok(SinkActorResponse {
                     failed: messages_to_retry,
                     fallback: fallback_messages,
-                    serving: serving_messages,
                     dropped: dropped_messages,
                     on_success: on_success_messages,
                     nacked: nacked_messages,
@@ -258,7 +253,6 @@ where
         Ok(SinkActorResponse {
             failed: messages_to_retry,
             fallback: fallback_messages,
-            serving: serving_messages,
             dropped: dropped_messages,
             on_success: on_success_messages,
             nacked: nacked_messages,
