@@ -34,7 +34,6 @@ When developing a user-defined sink in Numaflow, your sink container communicate
         - `OK`
         - `FAILURE`
         - `FALLBACK`
-        - `SERVE`
         - `ON_SUCCESS`
 
 ### Response Types
@@ -56,7 +55,7 @@ When developing a user-defined sink in Numaflow, your sink container communicate
 - **Action:** Message is immediately sent to the configured fallback sink without retry.
 - **Requirements:** 
   - A fallback sink must be configured in the pipeline spec.
-  - Fallback responses **must not** return further fallback, on-success or serve statuses.
+  - Fallback responses **must not** return further fallback or on-success statuses.
 - **Use Case:** Messages that cannot be processed by the primary sink but should be preserved.
 - **Related:** See [Fallback Sink](./fallback.md) for detailed configuration.
 
@@ -65,15 +64,9 @@ When developing a user-defined sink in Numaflow, your sink container communicate
 - **Action:** Message is immediately sent to the configured on-success sink without retry.
 - **Requirements:**
     - An on-success sink must be configured in the pipeline spec.
-    - OnSuccess responses **must not** return further fallback, on-success, or serve statuses.
+    - OnSuccess responses **must not** return further fallback or on-success statuses.
 - **Use Case:** Notify downstream through on-success sink of the successful processing of a message (e.g., send a kafka message after writing to the primary DB sink) .
 - **Related:** See [OnSuccess Sink](./on-success.md) for detailed configuration.
-
-#### **SERVE** (`ResponseServe`)
-- **Meaning:** Message should be stored in the serving store for later retrieval.
-- **Action:** Message is stored in the configured serving store (e.g., NATS or user-defined).
-- **Requirements:** Serving store must be configured in the pipeline spec.
-- **Use Case:** Storing results for serving pipelines or caching responses.
 
 ###  Example
 
@@ -104,7 +97,7 @@ Then your response must be:
 - Message IDs are unique across the entire pipeline for correct tracking.
 
 #### **Response Validation:**
-- Fallback sink responses must not return fallback or serve statuses.
+- Fallback sink responses must not return a fallback status.
 - Error messages are required for FAILURE responses and optional for others.
 
 #### **Retry Behavior:**
@@ -130,7 +123,6 @@ Check the links below to see the examples for different languages.
     ResponseOK(id string)
     ResponseFailure(id string, errMsg string)
     ResponseFallback(id string)
-    ResponseServe(id string, serveResponse []byte)
     ResponseOnSuccess(id string, onSuccessMessage Message)
     ```
     [Golang SDK Examples](https://github.com/numaproj/numaflow-go/tree/main/examples/sinker)
@@ -141,7 +133,6 @@ Check the links below to see the examples for different languages.
     Response.responseOK(id)
     Response.responseFailure(id, errMsg)
     Response.responseFallback(id)
-    Response.responseServe(id, serveResponse)
     Response.responseOnSuccess(id, onSuccessMessage)
     ```
     [Java SDK Examples](https://github.com/numaproj/numaflow-java/tree/main/examples/src/main/java/io/numaproj/numaflow/examples/sink/simple/)
@@ -152,7 +143,6 @@ Check the links below to see the examples for different languages.
     Response.as_success(id)
     Response.as_failure(id, err_msg)
     Response.as_fallback(id)
-    Response.as_serve(id, serve_response)
     Response.as_on_success(id, message)
     ```
     [Python SDK Examples](https://github.com/numaproj/numaflow-python/tree/main/packages/pynumaflow/examples/sink/)
@@ -163,7 +153,6 @@ Check the links below to see the examples for different languages.
     Response::ok(id)
     Response::failure(id, err_msg)
     Response::fallback(id)
-    Response::serve(id, serve_response)
     Response::on_success(id, payload)
     ```
     [Rust SDK Examples](https://github.com/numaproj/numaflow-rs/tree/main/examples)
@@ -174,7 +163,6 @@ Check the links below to see the examples for different languages.
     Response.ok(id)
     Response.failure(id, err_msg)
     Response.fallback(id)
-    Response.serve(id, serve_response)
     Response.onSuccess(id, payload)
     ```
     [Javascript SDK Examples](https://github.com/numaproj/numaflow-js/tree/main/examples/sinker)
@@ -326,8 +314,8 @@ acknowledged with an `OK` response. Follow the links for the full examples.
     ```
     [View the full example on numaflow-js GitHub](https://github.com/numaproj/numaflow-js/tree/main/examples/sinker)
 
-The SDK repositories contain more user-defined sink examples, covering the other response types such as fallback,
-on-success and serve.
+The SDK repositories contain more user-defined sink examples, covering the other response types such as fallback
+and on-success.
 
 ### **Reminder**
 

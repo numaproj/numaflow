@@ -1,6 +1,6 @@
 # Numaflow SDKs
 
-Numaflow is language-agnostic, letting you develop event-driven applications, stream processing, and serving pipelines 
+Numaflow is language-agnostic, letting you develop event-driven applications and stream processing pipelines 
 in the language of your choice.
 
 From source to transformer to sink — each component in your pipeline can be written in any supported language, so your 
