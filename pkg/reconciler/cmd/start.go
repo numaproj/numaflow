@@ -47,7 +47,6 @@ import (
 	monovtxctrl "github.com/numaproj/numaflow/pkg/reconciler/monovertex"
 	mvtxscaling "github.com/numaproj/numaflow/pkg/reconciler/monovertex/scaling"
 	plctrl "github.com/numaproj/numaflow/pkg/reconciler/pipeline"
-	splctrl "github.com/numaproj/numaflow/pkg/reconciler/servingpipeline"
 	vertexctrl "github.com/numaproj/numaflow/pkg/reconciler/vertex"
 	"github.com/numaproj/numaflow/pkg/reconciler/vertex/scaling"
 	"github.com/numaproj/numaflow/pkg/shared/logging"
@@ -317,45 +316,6 @@ func Start(namespaced bool, managedNamespace string) {
 		handler.TypedEnqueueRequestForOwner[*appv1.Deployment](mgr.GetScheme(), mgr.GetRESTMapper(), &dfv1.MonoVertex{}, handler.OnlyControllerOwner()),
 		predicate.TypedResourceVersionChangedPredicate[*appv1.Deployment]{})); err != nil {
 		logger.Fatalw("Unable to watch Deployments", zap.Error(err))
-	}
-
-	// ServingPipeline controller
-	splController, err := controller.New(dfv1.ControllerServingPipeline, mgr, controller.Options{
-		Reconciler: splctrl.NewReconciler(mgr.GetClient(), mgr.GetScheme(), config, image, logger, mgr.GetEventRecorderFor(dfv1.ControllerServingPipeline)),
-	})
-	if err != nil {
-		logger.Fatalw("Unable to set up ServingPipeline controller", zap.Error(err))
-	}
-
-	// Watch ServingPipelines
-	if err := splController.Watch(source.Kind(mgr.GetCache(), &dfv1.ServingPipeline{}, &handler.TypedEnqueueRequestForObject[*dfv1.ServingPipeline]{},
-		predicate.Or(
-			predicate.TypedGenerationChangedPredicate[*dfv1.ServingPipeline]{},
-			predicate.TypedLabelChangedPredicate[*dfv1.ServingPipeline]{},
-		))); err != nil {
-		logger.Fatalw("Unable to watch ServingPipelines", zap.Error(err))
-	}
-
-	// Watch generated Pipelines
-	// TODO(spl): might need to exclude some of the changes
-	if err := splController.Watch(source.Kind(mgr.GetCache(), &dfv1.Pipeline{},
-		handler.TypedEnqueueRequestForOwner[*dfv1.Pipeline](mgr.GetScheme(), mgr.GetRESTMapper(), &dfv1.ServingPipeline{}, handler.OnlyControllerOwner()),
-		predicate.TypedResourceVersionChangedPredicate[*dfv1.Pipeline]{})); err != nil {
-		logger.Fatalw("Unable to watch Pipelines", zap.Error(err))
-	}
-
-	// Watch generated Deployments
-	if err := splController.Watch(source.Kind(mgr.GetCache(), &appv1.Deployment{},
-		handler.TypedEnqueueRequestForOwner[*appv1.Deployment](mgr.GetScheme(), mgr.GetRESTMapper(), &dfv1.ServingPipeline{}, handler.OnlyControllerOwner()),
-		predicate.TypedResourceVersionChangedPredicate[*appv1.Deployment]{})); err != nil {
-		logger.Fatalw("Unable to watch Deployments", zap.Error(err))
-	}
-
-	// Watch Services with ResourceVersion changes
-	if err := splController.Watch(source.Kind(mgr.GetCache(), &corev1.Service{},
-		handler.TypedEnqueueRequestForOwner[*corev1.Service](mgr.GetScheme(), mgr.GetRESTMapper(), &dfv1.ServingPipeline{}, handler.OnlyControllerOwner()),
-		predicate.TypedResourceVersionChangedPredicate[*corev1.Service]{})); err != nil {
-		logger.Fatalw("Unable to watch Services", zap.Error(err))
 	}
 
 	// Add Vertex autoscaling runner
