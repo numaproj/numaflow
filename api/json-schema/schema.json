@@ -19617,13 +19617,9 @@
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.PulsarSink",
           "description": "Pulsar sink is used to write the data to the Apache Pulsar."
         },
-        "serve": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServeSink",
-          "description": "Serve sink is used to return results when working with a ServingPipeline."
-        },
         "sqs": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.SqsSink",
-          "description": "SQS sink is used to write the data to the AWS SQS."
+          "description": "protobuf field 5 was used by the removed serve sink, do not reuse. SQS sink is used to write the data to the AWS SQS."
         },
         "udsink": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.UDSink",
@@ -20491,36 +20487,6 @@
       ],
       "type": "object"
     },
-    "io.numaproj.numaflow.v1alpha1.GetServingPipelineResourceReq": {
-      "properties": {
-        "DefaultResources": {
-          "$ref": "#/definitions/io.k8s.api.core.v1.ResourceRequirements"
-        },
-        "Env": {
-          "items": {
-            "$ref": "#/definitions/io.k8s.api.core.v1.EnvVar"
-          },
-          "type": "array"
-        },
-        "ISBSvcConfig": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.BufferServiceConfig"
-        },
-        "Image": {
-          "type": "string"
-        },
-        "PullPolicy": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "ISBSvcConfig",
-        "Image",
-        "PullPolicy",
-        "Env",
-        "DefaultResources"
-      ],
-      "type": "object"
-    },
     "io.numaproj.numaflow.v1alpha1.GetSideInputDeploymentReq": {
       "properties": {
         "DefaultResources": {
@@ -20574,9 +20540,6 @@
         "PullPolicy": {
           "type": "string"
         },
-        "ServingSourceStreamName": {
-          "type": "string"
-        },
         "SideInputsStoreName": {
           "type": "string"
         }
@@ -20587,7 +20550,6 @@
         "PullPolicy",
         "Env",
         "SideInputsStoreName",
-        "ServingSourceStreamName",
         "PipelineSpec",
         "DefaultResources"
       ],
@@ -22287,231 +22249,6 @@
       },
       "type": "object"
     },
-    "io.numaproj.numaflow.v1alpha1.ServeSink": {
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingPipeline": {
-      "properties": {
-        "apiVersion": {
-          "description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
-          "type": "string"
-        },
-        "kind": {
-          "description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
-          "type": "string"
-        },
-        "metadata": {
-          "$ref": "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"
-        },
-        "spec": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingPipelineSpec"
-        },
-        "status": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingPipelineStatus"
-        }
-      },
-      "required": [
-        "spec"
-      ],
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingPipelineList": {
-      "properties": {
-        "apiVersion": {
-          "description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
-          "type": "string"
-        },
-        "items": {
-          "items": {
-            "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingPipeline"
-          },
-          "type": "array"
-        },
-        "kind": {
-          "description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
-          "type": "string"
-        },
-        "metadata": {
-          "$ref": "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.ListMeta"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingPipelineSpec": {
-      "properties": {
-        "pipeline": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.PipelineSpec"
-        },
-        "serving": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingSpec"
-        }
-      },
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingPipelineStatus": {
-      "properties": {
-        "conditions": {
-          "description": "Conditions are the latest available observations of a resource's current state.",
-          "items": {
-            "$ref": "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.Condition"
-          },
-          "type": "array",
-          "x-kubernetes-patch-merge-key": "type",
-          "x-kubernetes-patch-strategy": "merge"
-        },
-        "lastUpdated": {
-          "$ref": "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.Time"
-        },
-        "message": {
-          "type": "string"
-        },
-        "observedGeneration": {
-          "description": "The generation observed by the ServingPipeline controller.",
-          "format": "int64",
-          "type": "integer"
-        },
-        "phase": {
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingSource": {
-      "description": "ServingSource is the source vertex for ServingPipeline and should be used only with ServingPipeline.",
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingSpec": {
-      "properties": {
-        "affinity": {
-          "$ref": "#/definitions/io.k8s.api.core.v1.Affinity",
-          "description": "The pod's scheduling constraints More info: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"
-        },
-        "auth": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Authorization"
-        },
-        "automountServiceAccountToken": {
-          "description": "AutomountServiceAccountToken indicates whether a service account token should be automatically mounted.",
-          "type": "boolean"
-        },
-        "containerTemplate": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ContainerTemplate",
-          "description": "Container template for the serving container."
-        },
-        "dnsConfig": {
-          "$ref": "#/definitions/io.k8s.api.core.v1.PodDNSConfig",
-          "description": "Specifies the DNS parameters of a pod. Parameters specified here will be merged to the generated DNS configuration based on DNSPolicy."
-        },
-        "dnsPolicy": {
-          "description": "Set DNS policy for the pod. Defaults to \"ClusterFirst\". Valid values are 'ClusterFirstWithHostNet', 'ClusterFirst', 'Default' or 'None'. DNS parameters given in DNSConfig will be merged with the policy selected with DNSPolicy. To have DNS options set along with hostNetwork, you have to specify DNS policy explicitly to 'ClusterFirstWithHostNet'.",
-          "type": "string"
-        },
-        "imagePullSecrets": {
-          "description": "ImagePullSecrets is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this PodSpec. If specified, these secrets will be passed to individual puller implementations for them to use. For example, in the case of docker, only DockerConfig type secrets are honored. More info: https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod",
-          "items": {
-            "$ref": "#/definitions/io.k8s.api.core.v1.LocalObjectReference"
-          },
-          "type": "array",
-          "x-kubernetes-patch-merge-key": "name",
-          "x-kubernetes-patch-strategy": "merge"
-        },
-        "metadata": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Metadata",
-          "description": "Metadata sets the pods's metadata, i.e. annotations and labels"
-        },
-        "msgIDHeaderKey": {
-          "description": "The header key from which the message id will be extracted",
-          "type": "string"
-        },
-        "nodeSelector": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "NodeSelector is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/",
-          "type": "object"
-        },
-        "ports": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Ports",
-          "description": "Ports to listen on, default we will use 8443 for HTTPS. To start http server the http port should be explicitly set."
-        },
-        "priority": {
-          "description": "The priority value. Various system components use this field to find the priority of the pod. When Priority Admission Controller is enabled, it prevents users from setting this field. The admission controller populates this field from PriorityClassName. The higher the value, the higher the priority. More info: https://kubernetes.io/docs/concepts/configuration/pod-priority-preemption/",
-          "format": "int32",
-          "type": "integer"
-        },
-        "priorityClassName": {
-          "description": "If specified, indicates the pod's priority. \"system-node-critical\" and \"system-cluster-critical\" are two special keywords which indicate the highest priorities with the former being the highest priority. Any other name must be defined by creating a PriorityClass object with that name. If not specified, the pod priority will be default or zero if there is no default. More info: https://kubernetes.io/docs/concepts/configuration/pod-priority-preemption/",
-          "type": "string"
-        },
-        "replicas": {
-          "description": "Initial replicas of the serving server deployment.",
-          "format": "int32",
-          "type": "integer"
-        },
-        "requestTimeoutSeconds": {
-          "description": "Request timeout in seconds. Default value is 120 seconds.",
-          "format": "int64",
-          "type": "integer"
-        },
-        "resourceClaims": {
-          "description": "ResourceClaims defines which ResourceClaims must be allocated and reserved before the Pod is allowed to start. The resources will be made available to those containers which consume them by name.",
-          "items": {
-            "$ref": "#/definitions/io.k8s.api.core.v1.PodResourceClaim"
-          },
-          "type": "array",
-          "x-kubernetes-patch-merge-key": "name",
-          "x-kubernetes-patch-strategy": "merge,retainKeys"
-        },
-        "runtimeClassName": {
-          "description": "RuntimeClassName refers to a RuntimeClass object in the node.k8s.io group, which should be used to run this pod.  If no RuntimeClass resource matches the named class, the pod will not be run. If unset or empty, the \"legacy\" RuntimeClass will be used, which is an implicit class with an empty definition that uses the default runtime handler. More info: https://git.k8s.io/enhancements/keps/sig-node/585-runtime-class",
-          "type": "string"
-        },
-        "schedulerName": {
-          "description": "If specified, the pod will be dispatched by specified scheduler. If not specified, the pod will be dispatched by default scheduler. More info: https://kubernetes.io/docs/tasks/extend-kubernetes/configure-multiple-schedulers/",
-          "type": "string"
-        },
-        "securityContext": {
-          "$ref": "#/definitions/io.k8s.api.core.v1.PodSecurityContext",
-          "description": "SecurityContext holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field."
-        },
-        "service": {
-          "description": "Whether to create a ClusterIP Service",
-          "type": "boolean"
-        },
-        "serviceAccountName": {
-          "description": "ServiceAccountName applied to the pod",
-          "type": "string"
-        },
-        "store": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingStore"
-        },
-        "tolerations": {
-          "description": "If specified, the pod's tolerations.",
-          "items": {
-            "$ref": "#/definitions/io.k8s.api.core.v1.Toleration"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "msgIDHeaderKey"
-      ],
-      "type": "object"
-    },
-    "io.numaproj.numaflow.v1alpha1.ServingStore": {
-      "description": "ServingStore defines information of a Serving Store used in a pipeline",
-      "properties": {
-        "container": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.Container"
-        }
-      },
-      "required": [
-        "container"
-      ],
-      "type": "object"
-    },
     "io.numaproj.numaflow.v1alpha1.SessionWindow": {
       "description": "SessionWindow describes a session window",
       "properties": {
@@ -22685,13 +22422,9 @@
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.RetryStrategy",
           "description": "RetryStrategy struct encapsulates the settings for retrying operations in the event of failures."
         },
-        "serve": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServeSink",
-          "description": "Serve sink is used to return results when working with a ServingPipeline."
-        },
         "sqs": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.SqsSink",
-          "description": "SQS sink is used to write the data to the AWS SQS."
+          "description": "protobuf field 5 was used by the removed serve sink, do not reuse. SQS sink is used to write the data to the AWS SQS."
         },
         "udsink": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.UDSink",
@@ -22736,10 +22469,8 @@
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.NatsSource"
         },
         "pulsar": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.PulsarSource"
-        },
-        "serving": {
-          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.ServingSource"
+          "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.PulsarSource",
+          "description": "protobuf field 8 was used by the removed serving source, do not reuse."
         },
         "sqs": {
           "$ref": "#/definitions/io.numaproj.numaflow.v1alpha1.SqsSource"
