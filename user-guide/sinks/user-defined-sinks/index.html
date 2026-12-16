@@ -820,34 +820,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../core-concepts/serving/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    ServingPipeline
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../../core-concepts/vertex/" class="md-nav__link">
         
   
@@ -1925,17 +1897,6 @@
     <span class="md-ellipsis">
       
         ON_SUCCESS (ResponseOnSuccess)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#serve-responseserve" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SERVE (ResponseServe)
       
     </span>
   </a>
@@ -5634,17 +5595,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#serve-responseserve" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SERVE (ResponseServe)
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5861,7 +5811,6 @@
 <li><code>OK</code></li>
 <li><code>FAILURE</code></li>
 <li><code>FALLBACK</code></li>
-<li><code>SERVE</code></li>
 <li><code>ON_SUCCESS</code></li>
 </ul>
 </li>
@@ -5889,7 +5838,7 @@
 <li><strong>Action:</strong> Message is immediately sent to the configured fallback sink without retry.</li>
 <li><strong>Requirements:</strong> </li>
 <li>A fallback sink must be configured in the pipeline spec.</li>
-<li>Fallback responses <strong>must not</strong> return further fallback, on-success or serve statuses.</li>
+<li>Fallback responses <strong>must not</strong> return further fallback or on-success statuses.</li>
 <li><strong>Use Case:</strong> Messages that cannot be processed by the primary sink but should be preserved.</li>
 <li><strong>Related:</strong> See <a href="../fallback/">Fallback Sink</a> for detailed configuration.</li>
 </ul>
@@ -5899,18 +5848,11 @@
 <li><strong>Action:</strong> Message is immediately sent to the configured on-success sink without retry.</li>
 <li><strong>Requirements:</strong><ul>
 <li>An on-success sink must be configured in the pipeline spec.</li>
-<li>OnSuccess responses <strong>must not</strong> return further fallback, on-success, or serve statuses.</li>
+<li>OnSuccess responses <strong>must not</strong> return further fallback or on-success statuses.</li>
 </ul>
 </li>
 <li><strong>Use Case:</strong> Notify downstream through on-success sink of the successful processing of a message (e.g., send a kafka message after writing to the primary DB sink) .</li>
 <li><strong>Related:</strong> See <a href="../on-success/">OnSuccess Sink</a> for detailed configuration.</li>
-</ul>
-<h4 id="serve-responseserve"><strong>SERVE</strong> (<code>ResponseServe</code>)<a class="headerlink" href="#serve-responseserve" title="Permanent link">&para;</a></h4>
-<ul>
-<li><strong>Meaning:</strong> Message should be stored in the serving store for later retrieval.</li>
-<li><strong>Action:</strong> Message is stored in the configured serving store (e.g., NATS or user-defined).</li>
-<li><strong>Requirements:</strong> Serving store must be configured in the pipeline spec.</li>
-<li><strong>Use Case:</strong> Storing results for serving pipelines or caching responses.</li>
 </ul>
 <h3 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h3>
 <p>If the input batch is:</p>
@@ -5935,7 +5877,7 @@
 </ul>
 <h4 id="response-validation"><strong>Response Validation:</strong><a class="headerlink" href="#response-validation" title="Permanent link">&para;</a></h4>
 <ul>
-<li>Fallback sink responses must not return fallback or serve statuses.</li>
+<li>Fallback sink responses must not return a fallback status.</li>
 <li>Error messages are required for FAILURE responses and optional for others.</li>
 </ul>
 <h4 id="retry-behavior"><strong>Retry Behavior:</strong><a class="headerlink" href="#retry-behavior" title="Permanent link">&para;</a></h4>
@@ -5962,7 +5904,6 @@
 <p><div class="highlight"><pre><span></span><code><span class="nx">ResponseOK</span><span class="p">(</span><span class="nx">id</span><span class="w"> </span><span class="kt">string</span><span class="p">)</span>
 <span class="nx">ResponseFailure</span><span class="p">(</span><span class="nx">id</span><span class="w"> </span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="nx">errMsg</span><span class="w"> </span><span class="kt">string</span><span class="p">)</span>
 <span class="nx">ResponseFallback</span><span class="p">(</span><span class="nx">id</span><span class="w"> </span><span class="kt">string</span><span class="p">)</span>
-<span class="nx">ResponseServe</span><span class="p">(</span><span class="nx">id</span><span class="w"> </span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="nx">serveResponse</span><span class="w"> </span><span class="p">[]</span><span class="kt">byte</span><span class="p">)</span>
 <span class="nx">ResponseOnSuccess</span><span class="p">(</span><span class="nx">id</span><span class="w"> </span><span class="kt">string</span><span class="p">,</span><span class="w"> </span><span class="nx">onSuccessMessage</span><span class="w"> </span><span class="nx">Message</span><span class="p">)</span>
 </code></pre></div>
 <a href="https://github.com/numaproj/numaflow-go/tree/main/examples/sinker">Golang SDK Examples</a></p>
@@ -5971,7 +5912,6 @@
 <p><div class="highlight"><pre><span></span><code><span class="n">Response</span><span class="p">.</span><span class="na">responseOK</span><span class="p">(</span><span class="n">id</span><span class="p">)</span>
 <span class="n">Response</span><span class="p">.</span><span class="na">responseFailure</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">errMsg</span><span class="p">)</span>
 <span class="n">Response</span><span class="p">.</span><span class="na">responseFallback</span><span class="p">(</span><span class="n">id</span><span class="p">)</span>
-<span class="n">Response</span><span class="p">.</span><span class="na">responseServe</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">serveResponse</span><span class="p">)</span>
 <span class="n">Response</span><span class="p">.</span><span class="na">responseOnSuccess</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">onSuccessMessage</span><span class="p">)</span>
 </code></pre></div>
 <a href="https://github.com/numaproj/numaflow-java/tree/main/examples/src/main/java/io/numaproj/numaflow/examples/sink/simple/">Java SDK Examples</a></p>
@@ -5980,7 +5920,6 @@
 <p><div class="highlight"><pre><span></span><code><span class="n">Response</span><span class="o">.</span><span class="n">as_success</span><span class="p">(</span><span class="nb">id</span><span class="p">)</span>
 <span class="n">Response</span><span class="o">.</span><span class="n">as_failure</span><span class="p">(</span><span class="nb">id</span><span class="p">,</span> <span class="n">err_msg</span><span class="p">)</span>
 <span class="n">Response</span><span class="o">.</span><span class="n">as_fallback</span><span class="p">(</span><span class="nb">id</span><span class="p">)</span>
-<span class="n">Response</span><span class="o">.</span><span class="n">as_serve</span><span class="p">(</span><span class="nb">id</span><span class="p">,</span> <span class="n">serve_response</span><span class="p">)</span>
 <span class="n">Response</span><span class="o">.</span><span class="n">as_on_success</span><span class="p">(</span><span class="nb">id</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
 </code></pre></div>
 <a href="https://github.com/numaproj/numaflow-python/tree/main/packages/pynumaflow/examples/sink/">Python SDK Examples</a></p>
@@ -5989,7 +5928,6 @@
 <p><div class="highlight"><pre><span></span><code><span class="n">Response</span><span class="p">::</span><span class="n">ok</span><span class="p">(</span><span class="n">id</span><span class="p">)</span>
 <span class="n">Response</span><span class="p">::</span><span class="n">failure</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">err_msg</span><span class="p">)</span>
 <span class="n">Response</span><span class="p">::</span><span class="n">fallback</span><span class="p">(</span><span class="n">id</span><span class="p">)</span>
-<span class="n">Response</span><span class="p">::</span><span class="n">serve</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">serve_response</span><span class="p">)</span>
 <span class="n">Response</span><span class="p">::</span><span class="n">on_success</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">payload</span><span class="p">)</span>
 </code></pre></div>
 <a href="https://github.com/numaproj/numaflow-rs/tree/main/examples">Rust SDK Examples</a></p>
@@ -5998,7 +5936,6 @@
 <p><div class="highlight"><pre><span></span><code><span class="nx">Response</span><span class="p">.</span><span class="nx">ok</span><span class="p">(</span><span class="nx">id</span><span class="p">)</span>
 <span class="nx">Response</span><span class="p">.</span><span class="nx">failure</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="nx">err_msg</span><span class="p">)</span>
 <span class="nx">Response</span><span class="p">.</span><span class="nx">fallback</span><span class="p">(</span><span class="nx">id</span><span class="p">)</span>
-<span class="nx">Response</span><span class="p">.</span><span class="nx">serve</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="nx">serve_response</span><span class="p">)</span>
 <span class="nx">Response</span><span class="p">.</span><span class="nx">onSuccess</span><span class="p">(</span><span class="nx">id</span><span class="p">,</span><span class="w"> </span><span class="nx">payload</span><span class="p">)</span>
 </code></pre></div>
 <a href="https://github.com/numaproj/numaflow-js/tree/main/examples/sinker">Javascript SDK Examples</a></p>
@@ -6144,8 +6081,8 @@ acknowledged with an <code>OK</code> response. Follow the links for the full exa
 </div>
 </div>
 </div>
-<p>The SDK repositories contain more user-defined sink examples, covering the other response types such as fallback,
-on-success and serve.</p>
+<p>The SDK repositories contain more user-defined sink examples, covering the other response types such as fallback
+and on-success.</p>
 <h3 id="reminder"><strong>Reminder</strong><a class="headerlink" href="#reminder" title="Permanent link">&para;</a></h3>
 <p>Always validate that the number of responses equals the number of incoming messages before returning your response to the sidecar. Incorrect response counts or missing IDs will stall the pipeline.</p>
 <h2 id="example-user-defined-sink-vertex-configuration">Example User-Defined Sink Vertex Configuration<a class="headerlink" href="#example-user-defined-sink-vertex-configuration" title="Permanent link">&para;</a></h2>

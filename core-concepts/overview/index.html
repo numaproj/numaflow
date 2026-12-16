@@ -853,34 +853,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#serving" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Serving
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Serving">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -933,34 +905,6 @@
     
   
     MonoVertex
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../serving/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    ServingPipeline
   
 
     
@@ -5424,34 +5368,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#serving" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Serving
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Serving">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -5474,13 +5390,12 @@
 
 <h1 id="numaflow-core-concepts-overview">Numaflow Core Concepts Overview<a class="headerlink" href="#numaflow-core-concepts-overview" title="Permanent link">&para;</a></h1>
 <p>Numaflow is a Kubernetes-native platform for event processing at scale, purpose-built for creating event-driven 
-applications, real-time stream processing pipelines, and serving systems. It provides a set of modular and composable 
+applications and real-time stream processing pipelines. It provides a set of modular and composable 
 building blocks to help developers process events and serve efficiently in cloud-native environments.</p>
 <p>The following sections introduce the core concepts of Numaflow.</p>
 <ul>
 <li><a href="#monovertex">MonoVertex</a></li>
 <li><a href="#pipeline">Pipeline</a></li>
-<li><a href="#serving">Serving</a></li>
 </ul>
 <h2 id="monovertex">MonoVertex<a class="headerlink" href="#monovertex" title="Permanent link">&para;</a></h2>
 <p><a href="../monovertex/">MonoVertex</a> is a lightweight way to develop event-driven applications in Numaflow. Each MonoVertex contains source, 
@@ -5505,15 +5420,6 @@ scalable. This makes Pipelines ideal for building robust, modular stream process
 <li>Routing events based on payload or metadata  </li>
 <li>Multi-step data processing and enrichment  </li>
 <li>Scalable data pipelines for analytics and monitoring  </li>
-</ul>
-<h2 id="serving">Serving<a class="headerlink" href="#serving" title="Permanent link">&para;</a></h2>
-<p><a href="../serving/">Serving</a> enables request/response interaction with streaming systems, allowing external clients to send data and 
-receive processed results in real time through interfaces like REST or Server-Sent Events (SSE).</p>
-<h3 id="use-cases_2">Use Cases<a class="headerlink" href="#use-cases_2" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Machine learning inference (e.g., send features, receive predictions)   </li>
-<li>Event-driven APIs backed by stream processing logic  </li>
-<li>Asynchronous request/response workflows over SSE or HTTP</li>
 </ul>
 
 
