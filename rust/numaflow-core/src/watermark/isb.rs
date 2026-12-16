@@ -539,7 +539,7 @@ mod tests {
             from_vertex_config: vec![from_bucket_config.clone()],
             to_vertex_config: vec![to_bucket_config.clone()],
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let handle = ISBWatermarkHandle::new(
             vertex_name,
@@ -697,7 +697,7 @@ mod tests {
             from_vertex_config: vec![from_bucket_config.clone()],
             to_vertex_config: vec![from_bucket_config.clone()],
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let handle = ISBWatermarkHandle::new(
             vertex_name,
@@ -844,7 +844,7 @@ mod tests {
             from_vertex_config: vec![from_bucket_config.clone()],
             to_vertex_config: vec![to_bucket_config.clone()],
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let idle_stream = Stream::new("test_idle_wm_stream", "to_vertex", 0);
         let _ = js_context.delete_stream(idle_stream.name).await;
@@ -980,7 +980,7 @@ mod tests {
             from_vertex_config: vec![from_bucket_config.clone()],
             to_vertex_config: vec![from_bucket_config.clone()],
         };
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
 
         let handle = ISBWatermarkHandle::new(
             vertex_name,

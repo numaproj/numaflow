@@ -101,8 +101,7 @@ pub(crate) async fn start_aligned_reduce_forwarder(
     aligned_config: AlignedReducerConfig,
     metrics_state: MetricsState,
 ) -> Result<()> {
-    // for reduce we do not pass serving callback handler to tracker.
-    let tracker = Tracker::new(None, cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
 
     // Create aligned window manager based on window type
     let window_manager = match &aligned_config.window_config.window_type {
@@ -251,8 +250,7 @@ pub(crate) async fn start_unaligned_reduce_forwarder(
     unaligned_config: UnalignedReducerConfig,
     metrics_state: MetricsState,
 ) -> Result<()> {
-    // for reduce we do not pass serving callback handler to tracker.
-    let tracker = Tracker::new(None, cln_token.clone());
+    let tracker = Tracker::new(cln_token.clone());
 
     // Create unaligned window manager based on window type
     let window_manager = match &unaligned_config.window_config.window_type {

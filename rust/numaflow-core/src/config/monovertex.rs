@@ -1,11 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use super::pipeline::ServingCallbackConfig;
-use super::{
-    DEFAULT_CALLBACK_CONCURRENCY, ENV_CALLBACK_CONCURRENCY, ENV_CALLBACK_ENABLED,
-    ENV_MONO_VERTEX_OBJ, ENV_READ_AHEAD, get_namespace, get_pipeline_name,
-};
+use super::{ENV_MONO_VERTEX_OBJ, ENV_READ_AHEAD};
 use crate::Result;
 use crate::config::components::metrics::MetricsConfig;
 use crate::config::components::ratelimit::RateLimitConfig;
@@ -48,9 +44,6 @@ pub(crate) struct MonovertexConfig {
     pub(crate) fb_sink_config: Option<SinkConfig>,
     pub(crate) on_success_sink_config: Option<SinkConfig>,
     pub(crate) metrics_config: MetricsConfig,
-    // Loaded from the callback env, but the monovertex forwarder does not consume it.
-    #[allow(dead_code)]
-    pub(crate) callback_config: Option<ServingCallbackConfig>,
     pub(crate) rate_limit: Option<RateLimitConfig>,
     /// When true, the source reads continuously bounded by `concurrency` in-flight messages
     /// (per-message, out-of-order ack) instead of the default one-batch-in-flight barrier.
@@ -81,7 +74,6 @@ impl Default for MonovertexConfig {
             on_success_sink_config: None,
             bypass_condition: None,
             metrics_config: MetricsConfig::default(),
-            callback_config: None,
             rate_limit: None,
             streaming: false,
         }
@@ -237,28 +229,6 @@ impl MonovertexConfig {
             .and_then(|s| s.parse().ok())
             .unwrap_or(DEFAULT_GRACEFUL_SHUTDOWN_TIME_SECS);
 
-        let mut callback_config = None;
-        if env_vars.contains_key(ENV_CALLBACK_ENABLED) {
-            let callback_concurrency: usize = env_vars
-                .get(ENV_CALLBACK_CONCURRENCY)
-                .cloned()
-                .unwrap_or_else(|| DEFAULT_CALLBACK_CONCURRENCY.to_string())
-                .parse()
-                .map_err(|e| {
-                    Error::Config(format!(
-                        "Parsing value of {ENV_CALLBACK_CONCURRENCY}: {e:?}"
-                    ))
-                })?;
-            callback_config = Some(ServingCallbackConfig {
-                callback_store: Box::leak(Box::new(format!(
-                    "{}-{}_SERVING_CALLBACK_STORE",
-                    get_namespace(),
-                    get_pipeline_name(),
-                ))),
-                callback_concurrency,
-            });
-        }
-
         let streaming = mono_vertex_obj.spec.streaming.unwrap_or(false);
 
         Ok(MonovertexConfig {
@@ -276,7 +246,6 @@ impl MonovertexConfig {
             transformer_config,
             fb_sink_config,
             on_success_sink_config,
-            callback_config,
             rate_limit,
             streaming,
         })

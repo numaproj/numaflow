@@ -1030,7 +1030,7 @@ mod tests {
     #[tokio::test]
     async fn test_streaming_write() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let sink_writer =
             SinkWriterBuilder::new(10, Duration::from_millis(100), SinkClientType::Log)
                 .build()
@@ -1154,7 +1154,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_streaming_write_error() {
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         // start the server
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();
         let tmp_dir = tempfile::TempDir::new().unwrap();
@@ -1241,7 +1241,7 @@ mod tests {
     #[tokio::test]
     async fn test_fallback_write() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
 
         // start the server
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();
@@ -1323,7 +1323,7 @@ mod tests {
     #[tokio::test]
     async fn test_on_success_write() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
 
         // start the server
         let (_shutdown_tx, shutdown_rx) = oneshot::channel();
@@ -1423,7 +1423,7 @@ mod tests {
             .await
             .unwrap();
 
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         let serving_store = ServingStore::Nats(Box::new(NatsServingStore::new(Arc::new(
             numaflow_shared::kv::jetstream::JetstreamKVStore::new(kv_store.clone(), serving_store),
         ))));

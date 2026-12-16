@@ -9,7 +9,6 @@ use crate::message::{Message, MessageHandle};
 use crate::monovertex::bypass_router::MvtxBypassRouter;
 use crate::shared::otel;
 use crate::shared::retry::{RetryController, RetryStep};
-use crate::tracker::Tracker;
 use crate::{mark_failed, mark_failed_batch, mark_success, mark_success_batch};
 use bytes::Bytes;
 use numaflow_pb::clients::map::{self, MapRequest, MapResponse, map_client::MapClient};
@@ -51,7 +50,6 @@ pub(in crate::mapper) struct MapBatchTask {
     pub mapper: UserDefinedBatchMap,
     pub msg_handles: Vec<MessageHandle>,
     pub output_tx: mpsc::Sender<MessageHandle>,
-    pub tracker: Tracker,
     pub bypass_router: Option<MvtxBypassRouter>,
     pub is_mono_vertex: bool,
     pub cln_token: CancellationToken,
@@ -138,20 +136,11 @@ impl MapBatchTask {
                             })
                             .collect();
 
-                        let offset = parent_info.offset.clone();
-
                         update_udf_write_metric(
                             self.is_mono_vertex,
                             &parent_info,
                             mapped_messages.len() as u64,
                         );
-
-                        self.tracker
-                            .serving_update(
-                                &offset,
-                                mapped_messages.iter().map(|m| m.tags.clone()).collect(),
-                            )
-                            .await?;
 
                         for mapped_message in mapped_messages {
                             // Each downstream handle shares the original ack tracking — ACK is
@@ -536,7 +525,7 @@ mod tests {
     use crate::message::{Message, MessageHandle, MessageID, Offset, ReadAck, StringOffset};
     use crate::metrics::{pipeline_metric_labels, pipeline_metrics};
     use crate::shared::grpc::create_rpc_channel;
-    use crate::tracker::Tracker;
+
     use numaflow::batchmap;
     use numaflow::batchmap::Server;
     use numaflow::shared::ServerExtras;
@@ -1249,7 +1238,6 @@ mod tests {
             mapper,
             msg_handles,
             output_tx,
-            tracker: Tracker::new(None, CancellationToken::new()),
             bypass_router: None,
             is_mono_vertex: false,
             cln_token: CancellationToken::new(),

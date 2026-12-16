@@ -58,16 +58,10 @@ impl SourceTestHandle<WithSimpleBuffer> {
                     .await
                     .expect("failed to wait for source transformer server to be ready");
 
-                let transformer = Transformer::new(
-                    batch_size,
-                    10,
-                    Duration::from_secs(10),
-                    client,
-                    tracker.clone(),
-                    None,
-                )
-                .await
-                .expect("failed to create source transformer");
+                let transformer =
+                    Transformer::new(batch_size, 10, Duration::from_secs(10), client, None)
+                        .await
+                        .expect("failed to create source transformer");
 
                 Some(SourceTransformerTestHandle {
                     _server_handle,

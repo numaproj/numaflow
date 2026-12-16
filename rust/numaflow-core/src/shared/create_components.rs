@@ -263,7 +263,6 @@ pub(crate) async fn create_transformer(
     batch_size: usize,
     graceful_timeout: Duration,
     transformer_config: Option<TransformerConfig>,
-    tracker: Tracker,
     cln_token: CancellationToken,
 ) -> error::Result<Option<Transformer>> {
     if let Some(transformer_config) = transformer_config
@@ -296,7 +295,6 @@ pub(crate) async fn create_transformer(
                 transformer_config.concurrency,
                 graceful_timeout,
                 transformer_grpc_client.clone(),
-                tracker,
                 transformer_config.retry_config.map(|c| *c),
             )
             .await?,
@@ -310,7 +308,6 @@ pub(crate) async fn create_mapper(
     read_timeout: Duration,
     graceful_timeout: Duration,
     map_config: MapVtxConfig,
-    tracker: Tracker,
     cln_token: CancellationToken,
 ) -> error::Result<MapHandle> {
     match map_config.map_type {
@@ -356,7 +353,6 @@ pub(crate) async fn create_mapper(
                         graceful_timeout,
                         map_config.concurrency,
                         map_grpc_client.clone(),
-                        tracker,
                         config.retry_config,
                     )
                     .await?)
@@ -391,7 +387,6 @@ pub(crate) async fn create_mapper(
                         graceful_timeout,
                         map_config.concurrency,
                         map_grpc_client.clone(),
-                        tracker,
                         config.retry_config,
                     )
                     .await?)

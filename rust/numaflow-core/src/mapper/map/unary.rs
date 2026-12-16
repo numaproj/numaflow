@@ -163,17 +163,6 @@ impl MapUnaryTask {
             mapped_messages.len() as u64,
         );
 
-        // Update the tracker with the number of messages sent
-        // Use parent_info.offset instead of cloning offset separately
-        self.shared_ctx
-            .tracker
-            .serving_update(
-                &parent_info.offset,
-                mapped_messages.iter().map(|m| m.tags.clone()).collect(),
-            )
-            .await
-            .expect("failed to update tracker");
-
         for mapped_message in mapped_messages {
             // Each downstream handle shares the original ack tracking — ACK is deferred until
             // all mapped messages are written to ISB/sink.
@@ -415,7 +404,7 @@ mod tests {
     use crate::message::{Message, MessageHandle, ReadAck};
     use crate::metrics::{pipeline_metric_labels, pipeline_metrics};
     use crate::shared::grpc::create_rpc_channel;
-    use crate::tracker::Tracker;
+
     use numaflow::map;
     use numaflow::shared::ServerExtras;
     use numaflow_pb::clients::map::map_client::MapClient;
@@ -721,7 +710,6 @@ mod tests {
         let shared_ctx = Arc::new(SharedMapTaskContext {
             output_tx,
             error_tx,
-            tracker: Tracker::new(None, CancellationToken::new()),
             bypass_router: None,
             hard_shutdown_token: CancellationToken::new(),
             is_mono_vertex: false,

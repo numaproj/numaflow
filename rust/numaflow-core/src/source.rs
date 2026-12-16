@@ -1655,7 +1655,7 @@ mod tests {
         .map_err(|e| panic!("failed to create source reader: {:?}", e))
         .unwrap();
 
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         // Concurrency is large enough to comfortably hold 50 unacked messages plus read-ahead
         // batches; matches the previous behavior that depended on the now-removed 10000-message
         // MAX_ACK_PENDING constant.
@@ -1863,7 +1863,7 @@ mod tests {
         .await
         .expect("new_source should succeed");
 
-        let tracker = Tracker::new(None, CancellationToken::new());
+        let tracker = Tracker::new(CancellationToken::new());
         let source: Source<crate::typ::WithoutRateLimiter> = Source::new(
             5,
             5,
@@ -1981,7 +1981,7 @@ mod tests {
     #[tokio::test]
     async fn streaming_inflight_bounded_by_concurrency() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         // concurrency=3, batch_size=10, 20 total messages
         let source = make_streaming_source(10, 3, 20, tracker.clone(), cln_token.clone()).await;
 
@@ -2035,7 +2035,7 @@ mod tests {
     #[tokio::test]
     async fn streaming_per_message_out_of_order_ack() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         // concurrency=2, batch_size=2: exactly 2 messages in flight at a time.
         let source = make_streaming_source(2, 2, 10, tracker.clone(), cln_token.clone()).await;
 
@@ -2111,7 +2111,7 @@ mod tests {
         .await
         .expect("new_source");
 
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         // concurrency=5 so permits are plentiful; the test is about drain correctness
         // not about backpressure.
         let source: Source<crate::typ::WithoutRateLimiter> = Source::new(
@@ -2183,7 +2183,7 @@ mod tests {
     #[tokio::test]
     async fn streaming_cancellation_drops_unpermitted_messages() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         // concurrency=1, batch_size=5: 1 message in-flight, rest blocked on permit.
         let source = make_streaming_source(5, 1, 10, tracker.clone(), cln_token.clone()).await;
 
@@ -2234,7 +2234,7 @@ mod tests {
     #[tokio::test]
     async fn streaming_dropped_handle_releases_permit_via_recv_error() {
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
         let source = make_streaming_source(1, 1, 10, tracker.clone(), cln_token.clone()).await;
         let (mut stream, handle) = source.streaming_read(cln_token.clone(), None).unwrap();
 
@@ -2286,7 +2286,7 @@ mod tests {
         use numaflow_pb::clients::sourcetransformer::source_transform_client::SourceTransformClient;
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
 
         // Start a UD source-transformer server (1->1 passthrough).
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
@@ -2307,16 +2307,9 @@ mod tests {
 
         let client =
             SourceTransformClient::new(create_rpc_channel(sock_file.clone()).await.unwrap());
-        let transformer = Transformer::new(
-            10,
-            10,
-            Duration::from_secs(10),
-            client,
-            tracker.clone(),
-            None,
-        )
-        .await
-        .unwrap();
+        let transformer = Transformer::new(10, 10, Duration::from_secs(10), client, None)
+            .await
+            .unwrap();
 
         // Generator source (10 msgs), streaming=true, WITH the transformer.
         let cfg = GeneratorConfig {
@@ -2384,7 +2377,7 @@ mod tests {
         use numaflow_models::models::{ForwardConditions, TagConditions};
 
         let cln_token = CancellationToken::new();
-        let tracker = Tracker::new(None, cln_token.clone());
+        let tracker = Tracker::new(cln_token.clone());
 
         // Log sink writer backs the bypass receiver. It is never exercised here
         // because no message matches the bypass condition.
