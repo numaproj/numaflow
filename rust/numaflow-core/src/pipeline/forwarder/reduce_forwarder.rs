@@ -1,6 +1,6 @@
 use crate::config::components::reduce::{
     AlignedReducerConfig, AlignedWindowType, ReducerConfig, UnalignedReducerConfig,
-    UnalignedWindowType,
+    UnalignedWindowType, reduce_max_watermark_skew,
 };
 use crate::config::pipeline::isb::Stream;
 use crate::config::pipeline::{PipelineConfig, ReduceVtxConfig};
@@ -221,6 +221,12 @@ pub(crate) async fn start_aligned_reduce_forwarder(
         tracker,
     );
 
+    let max_watermark_skew = reduce_max_watermark_skew(
+        config.from_vertex_config.len(),
+        aligned_config.window_config.max_watermark_skew(),
+        |name| std::env::var(name).ok(),
+    )?;
+
     // rate limit is not applicable for reduce
     run_reduce_forwarder::<WithoutRateLimiter>(
         &context,
@@ -229,6 +235,7 @@ pub(crate) async fn start_aligned_reduce_forwarder(
         reducer,
         wal,
         None,
+        max_watermark_skew,
     )
     .await?;
 
@@ -350,6 +357,12 @@ pub(crate) async fn start_unaligned_reduce_forwarder(
         tracker,
     );
 
+    let max_watermark_skew = reduce_max_watermark_skew(
+        config.from_vertex_config.len(),
+        unaligned_config.window_config.max_watermark_skew(),
+        |name| std::env::var(name).ok(),
+    )?;
+
     // rate limit is not applicable for reduce
     run_reduce_forwarder::<WithoutRateLimiter>(
         &context,
@@ -358,6 +371,7 @@ pub(crate) async fn start_unaligned_reduce_forwarder(
         reducer,
         wal,
         None,
+        max_watermark_skew,
     )
     .await?;
 
@@ -411,6 +425,7 @@ async fn run_reduce_forwarder<C>(
     reducer: Reducer,
     wal: Option<WAL>,
     rate_limiter: Option<C::RateLimiter>,
+    max_watermark_skew: Option<Duration>,
 ) -> Result<()>
 where
     C: NumaflowTypeConfig,
@@ -419,8 +434,16 @@ where
         .factory()
         .create_readers(streams, context.config.isb_config.as_ref())
         .await?;
-    let isb_reader =
-        ISBReaderOrchestrator::<C>::new(reader_components, readers, rate_limiter).await?;
+    // A reduce join reads the edges with the lowest watermarks first.
+    if let Some(max_skew) = max_watermark_skew {
+        info!(
+            ?max_skew,
+            "Reduce join reads the lowest watermark edges first"
+        );
+    }
+    let isb_reader = ISBReaderOrchestrator::<C>::new(reader_components, readers, rate_limiter)
+        .await?
+        .with_max_watermark_skew(max_watermark_skew);
 
     // Lag is measured across every ingress buffer this pod reads.
     let pending_reader = shared::metrics::create_pending_reader(

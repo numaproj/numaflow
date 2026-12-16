@@ -364,6 +364,20 @@ impl ISBWatermarkHandle {
         state.fetch_head_idle_wmb(stream)
     }
 
+    /// Returns the last processed watermark of each stream's edge and partition, in the same order,
+    /// with -1 for an unknown watermark. It takes the lock once for all the streams.
+    pub(crate) async fn last_processed_watermarks(&self, streams: &[&Stream]) -> Vec<i64> {
+        let state = self.state.lock().await;
+        streams
+            .iter()
+            .map(|stream| {
+                state
+                    .fetcher
+                    .last_processed_watermark(stream.from_vertex, stream.partition)
+            })
+            .collect()
+    }
+
     /// publish_watermark publishes the watermark for the given stream and offset.
     pub(crate) async fn publish_watermark(&self, stream: Stream, offset: Offset) {
         let Offset::Int(offset) = offset else {
