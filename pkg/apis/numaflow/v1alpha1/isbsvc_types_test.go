@@ -180,6 +180,15 @@ func TestInterStepBufferService_GetType(t *testing.T) {
 			want: ISBSvcTypeJetStream,
 		},
 		{
+			name: "External JetStream type",
+			isbs: InterStepBufferService{
+				Spec: InterStepBufferServiceSpec{
+					JetStream: &JetStreamBufferService{External: &JetStreamConfig{URL: "nats://nats:4222"}},
+				},
+			},
+			want: ISBSvcTypeJetStream,
+		},
+		{
 			name: "Unknown type",
 			isbs: InterStepBufferService{
 				Spec: InterStepBufferServiceSpec{},
@@ -194,4 +203,10 @@ func TestInterStepBufferService_GetType(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestInterStepBufferService_IsExternalJetStream(t *testing.T) {
+	assert.False(t, InterStepBufferService{}.IsExternalJetStream())
+	assert.False(t, InterStepBufferService{Spec: InterStepBufferServiceSpec{JetStream: &JetStreamBufferService{}}}.IsExternalJetStream())
+	assert.True(t, InterStepBufferService{Spec: InterStepBufferServiceSpec{JetStream: &JetStreamBufferService{External: &JetStreamConfig{}}}}.IsExternalJetStream())
 }

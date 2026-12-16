@@ -17,12 +17,14 @@ limitations under the License.
 package v1alpha1
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	appv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"sigs.k8s.io/yaml"
 )
 
 func TestJetStreamGetStatefulSetSpec(t *testing.T) {
@@ -135,4 +137,83 @@ func Test_JSBufferGetReplicas(t *testing.T) {
 	two := int32(2)
 	s.Replicas = &two
 	assert.Equal(t, 3, s.GetReplicas())
+}
+
+func TestJetStreamBufferServiceIsExternal(t *testing.T) {
+	var nilSvc *JetStreamBufferService
+	assert.False(t, nilSvc.IsExternal())
+	assert.False(t, (&JetStreamBufferService{Version: "latest"}).IsExternal())
+	assert.True(t, (&JetStreamBufferService{External: &JetStreamConfig{}}).IsExternal())
+}
+
+func TestJetStreamConfigIsTLSEnabled(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  JetStreamConfig
+		want bool
+	}{
+		{name: "nothing set", cfg: JetStreamConfig{URL: "nats://nats:4222"}, want: false},
+		{name: "tlsEnabled", cfg: JetStreamConfig{URL: "nats://nats:4222", TLSEnabled: true}, want: true},
+		{name: "tls config", cfg: JetStreamConfig{URL: "nats://nats:4222", TLS: &TLS{}}, want: true},
+		{name: "tls scheme", cfg: JetStreamConfig{URL: "tls://nats:4222"}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.cfg.IsTLSEnabled())
+		})
+	}
+}
+
+func TestJetStreamExternalUnmarshal(t *testing.T) {
+	spec := `
+jetstream:
+  external:
+    url: nats://nats.infra.svc:4222
+    auth:
+      basic:
+        user:
+          name: nats-creds
+          key: user
+        password:
+          name: nats-creds
+          key: password
+    tls:
+      caCertSecret:
+        name: nats-ca
+        key: ca.crt
+    streamConfig: |
+      stream:
+        replicas: 3
+`
+	var s InterStepBufferServiceSpec
+	assert.NoError(t, yaml.Unmarshal([]byte(spec), &s))
+	assert.True(t, s.JetStream.IsExternal())
+	ext := s.JetStream.External
+	assert.Equal(t, "nats://nats.infra.svc:4222", ext.URL)
+	assert.Equal(t, "nats-creds", ext.Auth.Basic.User.Name)
+	assert.Equal(t, "password", ext.Auth.Basic.Password.Key)
+	assert.Equal(t, "ca.crt", ext.TLS.CACertSecret.Key)
+	assert.Equal(t, "stream:\n  replicas: 3\n", ext.StreamConfig)
+	assert.True(t, ext.IsTLSEnabled())
+
+	b, err := json.Marshal(s)
+	assert.NoError(t, err)
+	var roundTrip InterStepBufferServiceSpec
+	assert.NoError(t, json.Unmarshal(b, &roundTrip))
+	assert.Equal(t, s, roundTrip)
+}
+
+func TestJetStreamExternalDeepCopy(t *testing.T) {
+	s := &JetStreamBufferService{
+		External: &JetStreamConfig{
+			URL: "nats://nats:4222",
+			TLS: &TLS{CACertSecret: &corev1.SecretKeySelector{Key: "ca.crt"}},
+		},
+	}
+	c := s.DeepCopy()
+	assert.Equal(t, s, c)
+	c.External.URL = "nats://other:4222"
+	c.External.TLS.CACertSecret.Key = "other"
+	assert.Equal(t, "nats://nats:4222", s.External.URL)
+	assert.Equal(t, "ca.crt", s.External.TLS.CACertSecret.Key)
 }

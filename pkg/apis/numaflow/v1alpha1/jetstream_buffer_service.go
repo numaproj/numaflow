@@ -19,6 +19,7 @@ package v1alpha1
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	appv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -73,6 +74,17 @@ type JetStreamBufferService struct {
 	// Enabling TLS might impact the performance
 	// +optional
 	TLS bool `json:"tls,omitempty" protobuf:"bytes,12,opt,name=tls"`
+	// External points this ISB Service at an existing NATS JetStream cluster instead of deploying one.
+	// When set, Numaflow does not create a StatefulSet for NATS, and all the other fields of
+	// this JetStream spec are ignored. "url" is required. "streamConfig" accepts the same YAML
+	// as "bufferConfig" and is merged with the default configuration in numaflow-controller-config.
+	// +optional
+	External *JetStreamConfig `json:"external,omitempty" protobuf:"bytes,13,opt,name=external"`
+}
+
+// IsExternal returns true if the JetStream ISB Service points at an existing NATS cluster.
+func (j *JetStreamBufferService) IsExternal() bool {
+	return j != nil && j.External != nil
 }
 
 func (j JetStreamBufferService) GetReplicas() int {
@@ -313,4 +325,14 @@ type JetStreamConfig struct {
 	StreamConfig string `json:"streamConfig,omitempty" protobuf:"bytes,3,opt,name=streamConfig"`
 	// TLS enabled or not
 	TLSEnabled bool `json:"tlsEnabled,omitempty" protobuf:"bytes,4,opt,name=tlsEnabled"`
+	// TLS configuration for connecting to the JetStream service, such as a private CA.
+	// Setting it enables TLS.
+	// +optional
+	TLS *TLS `json:"tls,omitempty" protobuf:"bytes,5,opt,name=tls"`
+}
+
+// IsTLSEnabled returns true if the connection to JetStream uses TLS, either because it is
+// explicitly enabled, a TLS configuration is provided, or the URL uses the "tls" scheme.
+func (j JetStreamConfig) IsTLSEnabled() bool {
+	return j.TLSEnabled || j.TLS != nil || strings.HasPrefix(j.URL, "tls://")
 }

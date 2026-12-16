@@ -57,6 +57,14 @@ func TestValidateInterStepBuffer(t *testing.T) {
 		assert.Contains(t, err.Error(), "is not defined")
 	})
 
+	t.Run("test external jetstream not supported yet", func(t *testing.T) {
+		isbs := testJetStreamIsbs.DeepCopy()
+		isbs.Spec.JetStream.External = &dfv1.JetStreamConfig{URL: "nats://nats.infra.svc:4222"}
+		err := ValidateInterStepBufferService(isbs)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), `"spec.jetstream.external" is not supported yet`)
+	})
+
 	t.Run("test nil ISB Service", func(t *testing.T) {
 		err := ValidateInterStepBufferService(nil)
 		assert.Error(t, err)
