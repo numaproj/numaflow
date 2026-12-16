@@ -28,16 +28,15 @@ func TestJetstreamSvc_CreationDeletionValidation(t *testing.T) {
 
 	buffers := []string{"test-buffer-1", "test-buffer-2"}
 	buckets := []string{"test-bucket-1", "test-bucket-2"}
-	servingStreamStore := "test-serving-stream-1"
 	sideInputStore := "test-side-input-store"
 
-	err = isbSvc.CreateBuffersAndBuckets(ctx, buffers, buckets, sideInputStore, servingStreamStore)
+	err = isbSvc.CreateBuffersAndBuckets(ctx, buffers, buckets, sideInputStore)
 	assert.NoError(t, err)
 
-	err = isbSvc.ValidateBuffersAndBuckets(ctx, buffers, buckets, sideInputStore, servingStreamStore)
+	err = isbSvc.ValidateBuffersAndBuckets(ctx, buffers, buckets, sideInputStore)
 	assert.NoError(t, err)
 
-	err = isbSvc.DeleteBuffersAndBuckets(ctx, buffers, buckets, sideInputStore, servingStreamStore)
+	err = isbSvc.DeleteBuffersAndBuckets(ctx, buffers, buckets, sideInputStore)
 	assert.NoError(t, err)
 }
 
@@ -54,19 +53,19 @@ func TestJetstreamSvc_CreateBuffersMaxMsgSize(t *testing.T) {
 
 	t.Run("default max msg size", func(t *testing.T) {
 		buffers := []string{"test-default-max-msg-size"}
-		err := isbSvc.CreateBuffersAndBuckets(ctx, buffers, nil, "", "", WithConfig("stream:\n  maxMsgs: 100"))
+		err := isbSvc.CreateBuffersAndBuckets(ctx, buffers, nil, "", WithConfig("stream:\n  maxMsgs: 100"))
 		assert.NoError(t, err)
 		js, err := client.JetStreamContext()
 		assert.NoError(t, err)
 		info, err := js.StreamInfo(JetStreamName(buffers[0]))
 		assert.NoError(t, err)
 		assert.Equal(t, int32(maxStreamMaxMsgSize), info.Config.MaxMsgSize)
-		assert.NoError(t, isbSvc.DeleteBuffersAndBuckets(ctx, buffers, nil, "", ""))
+		assert.NoError(t, isbSvc.DeleteBuffersAndBuckets(ctx, buffers, nil, ""))
 	})
 
 	t.Run("max msg size greater than 32MB", func(t *testing.T) {
 		buffers := []string{"test-invalid-max-msg-size"}
-		err := isbSvc.CreateBuffersAndBuckets(ctx, buffers, nil, "", "", WithConfig("stream:\n  maxMsgSize: 33554433"))
+		err := isbSvc.CreateBuffersAndBuckets(ctx, buffers, nil, "", WithConfig("stream:\n  maxMsgSize: 33554433"))
 		assert.ErrorContains(t, err, "invalid stream.maxMsgSize")
 	})
 }
