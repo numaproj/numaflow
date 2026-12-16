@@ -62,3 +62,10 @@ type Authorization struct {
 	// +optional
 	Token *corev1.SecretKeySelector `json:"token" protobuf:"bytes,1,opt,name=token"`
 }
+
+type Ports struct {
+	// +optional
+	HTTPS *int32 `json:"https,omitempty" protobuf:"varint,1,opt,name=https"`
+	// +optional
+	HTTP *int32 `json:"http,omitempty" protobuf:"varint,2,opt,name=http"`
+}

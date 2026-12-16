@@ -25,23 +25,22 @@ const (
 	Project = "numaflow"
 
 	// label/annotation keys.
-	KeyInstance            = "numaflow.numaproj.io/instance" // instance key of the object
-	KeyHash                = "numaflow.numaproj.io/hash"     // hash of the object
-	KeyComponent           = "app.kubernetes.io/component"
-	KeyPartOf              = "app.kubernetes.io/part-of"
-	KeyManagedBy           = "app.kubernetes.io/managed-by"
-	KeyAppName             = "app.kubernetes.io/name"
-	KeyISBSvcName          = "numaflow.numaproj.io/isbsvc-name"
-	KeyISBSvcType          = "numaflow.numaproj.io/isbsvc-type"
-	KeyPipelineName        = "numaflow.numaproj.io/pipeline-name"
-	KeyVertexName          = "numaflow.numaproj.io/vertex-name"
-	KeyMonoVertexName      = "numaflow.numaproj.io/mono-vertex-name"
-	KeyServingPipelineName = "numaflow.numaproj.io/serving-pipeline-name"
-	KeyReplica             = "numaflow.numaproj.io/replica"
-	KeySideInputName       = "numaflow.numaproj.io/side-input-name"
-	KeyPauseTimestamp      = "numaflow.numaproj.io/pause-timestamp"
-	KeyDefaultContainer    = "kubectl.kubernetes.io/default-container"
-	KeyResumeStrategy      = "numaflow.numaproj.io/resume-strategy"
+	KeyInstance         = "numaflow.numaproj.io/instance" // instance key of the object
+	KeyHash             = "numaflow.numaproj.io/hash"     // hash of the object
+	KeyComponent        = "app.kubernetes.io/component"
+	KeyPartOf           = "app.kubernetes.io/part-of"
+	KeyManagedBy        = "app.kubernetes.io/managed-by"
+	KeyAppName          = "app.kubernetes.io/name"
+	KeyISBSvcName       = "numaflow.numaproj.io/isbsvc-name"
+	KeyISBSvcType       = "numaflow.numaproj.io/isbsvc-type"
+	KeyPipelineName     = "numaflow.numaproj.io/pipeline-name"
+	KeyVertexName       = "numaflow.numaproj.io/vertex-name"
+	KeyMonoVertexName   = "numaflow.numaproj.io/mono-vertex-name"
+	KeyReplica          = "numaflow.numaproj.io/replica"
+	KeySideInputName    = "numaflow.numaproj.io/side-input-name"
+	KeyPauseTimestamp   = "numaflow.numaproj.io/pause-timestamp"
+	KeyDefaultContainer = "kubectl.kubernetes.io/default-container"
+	KeyResumeStrategy   = "numaflow.numaproj.io/resume-strategy"
 
 	DefaultISBSvcName = "default"
 
@@ -69,8 +68,6 @@ const (
 	CtrUdSideInput       = "udsi"
 	CtrInitSideInputs    = "init-side-inputs"
 	CtrSideInputsWatcher = "side-inputs-synchronizer"
-	CtrServing           = "serving"
-	CtrUdStore           = "udstore"
 
 	// user-defined container types
 	UDContainerFunction      = "udf"
@@ -80,7 +77,6 @@ const (
 	UDContainerTransformer   = "transformer"
 	UDContainerSource        = "udsource"
 	UDContainerSideInputs    = "udsi"
-	UDContainerStore         = "udstore"
 
 	// components
 	ComponentISBSvc            = "isbsvc"
@@ -93,22 +89,18 @@ const (
 	ComponentUXServer          = "numaflow-ux"
 	ComponentControllerManager = "controller-manager"
 	ComponentPipeline          = "pipeline"
-	ComponentServingServer     = "serving-server"
 
 	// controllers
-	ControllerISBSvc          = "isbsvc-controller"
-	ControllerPipeline        = "pipeline-controller"
-	ControllerVertex          = "vertex-controller"
-	ControllerMonoVertex      = "mono-vertex-controller"
-	ControllerServingPipeline = "serving-pipeline-controller"
+	ControllerISBSvc     = "isbsvc-controller"
+	ControllerPipeline   = "pipeline-controller"
+	ControllerVertex     = "vertex-controller"
+	ControllerMonoVertex = "mono-vertex-controller"
 
 	// ENV vars
 	EnvNamespace                        = "NUMAFLOW_NAMESPACE"
 	EnvPipelineName                     = "NUMAFLOW_PIPELINE_NAME"
 	EnvVertexName                       = "NUMAFLOW_VERTEX_NAME"
 	EnvMonoVertexName                   = "NUMAFLOW_MONO_VERTEX_NAME"
-	EnvCallbackEnabled                  = "NUMAFLOW_CALLBACK_ENABLED"
-	EnvCallbackURL                      = "NUMAFLOW_CALLBACK_URL"
 	EnvPod                              = "NUMAFLOW_POD"
 	EnvReplica                          = "NUMAFLOW_REPLICA"
 	EnvVertexObject                     = "NUMAFLOW_VERTEX_OBJECT"
@@ -136,13 +128,8 @@ const (
 	EnvCPULimit                         = "NUMAFLOW_CPU_LIMIT"
 	EnvMemoryRequest                    = "NUMAFLOW_MEMORY_REQUEST"
 	EnvMemoryLimit                      = "NUMAFLOW_MEMORY_LIMIT"
-	EnvServingMinPipelineSpec           = "NUMAFLOW_SERVING_MIN_PIPELINE_SPEC"
 	EnvK8sServerVersion                 = "K8S_SERVER_VERSION"
 	EnvNumaflowRuntime                  = "NUMAFLOW_RUNTIME"
-	EnvServingSpec                      = "NUMAFLOW_SERVING_SPEC"
-	EnvServingCallbackStore             = "NUMAFLOW_SERVING_CALLBACK_STORE"
-	EnvServingResponseStore             = "NUMAFLOW_SERVING_RESPONSE_STORE"
-	EnvServingStatusStore               = "NUMAFLOW_SERVING_STATUS_STORE"
 	EnvReadBatchSize                    = "NUMAFLOW_READ_BATCH_SIZE"
 	EnvReadTimeoutMs                    = "NUMAFLOW_READ_TIMEOUT_MS"
 	// EnvReadAhead controls whether the data plane keeps reading the next batch from the source/buffer
@@ -173,8 +160,6 @@ const (
 	MonoVertexRuntimePort       = 2470
 	MonoVertexRuntimePortName   = "runtime"
 	MonoVertexDaemonServicePort = 4327
-	ServingServiceHttpsPort     = 8443
-	ServingServiceHttpPort      = 8090
 
 	DefaultRequeueAfter = 10 * time.Second
 

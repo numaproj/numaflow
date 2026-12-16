@@ -557,13 +557,11 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: Some(Box::new(AbstractSink {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: Some(Box::new(SqsSink::new(
                     "us-west-2".to_string(),
                     "fallback-queue".to_string(),
@@ -576,7 +574,6 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: Some(Box::new(SqsSink::new(
                     "us-west-2".to_string(),
                     "fallback-queue".to_string(),
@@ -617,7 +614,6 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: None,
             on_success: None,
@@ -637,13 +633,11 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: Some(Box::new(AbstractSink {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: None,
@@ -652,7 +646,6 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: None,
@@ -802,13 +795,11 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: Some(Box::new(AbstractSink {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -823,7 +814,6 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -872,13 +862,11 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: Some(Box::new(AbstractSink {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -900,7 +888,6 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -967,13 +954,11 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: Some(Box::new(AbstractSink {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -991,7 +976,6 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -1035,13 +1019,11 @@ mod tests {
             udsink: None,
             log: None,
             blackhole: None,
-            serve: None,
             sqs: None,
             fallback: Some(Box::new(AbstractSink {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
@@ -1063,7 +1045,6 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                serve: None,
                 sqs: None,
                 kafka: None,
                 pulsar: Some(Box::new(PulsarSink {
