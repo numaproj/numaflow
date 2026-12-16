@@ -121,8 +121,15 @@ fn update_auth_config(
             );
             client_config.set("enable.ssl.certificate.verification", "false");
         }
-        if let Some(ca_cert) = tls_config.ca_cert {
-            client_config.set("ssl.ca.pem", ca_cert);
+        match tls_config.ca_cert {
+            Some(ca_cert) => {
+                client_config.set("ssl.ca.pem", ca_cert);
+            }
+            // The linked OpenSSL's default CA dir doesn't exist in the image,
+            // so probe the standard paths (e.g. /etc/ssl/certs/ca-certificates.crt).
+            None => {
+                client_config.set("ssl.ca.location", "probe");
+            }
         }
         if let Some(client_auth) = tls_config.client_auth {
             client_config
@@ -359,6 +366,7 @@ mod tests {
         update_auth_config(&mut config, Some(tls), Some(auth));
         let expected_config = [
             ("security.protocol", "SASL_SSL"),
+            ("ssl.ca.location", "probe"),
             ("sasl.mechanisms", "PLAIN"),
             ("sasl.username", "user"),
             ("sasl.password", "pass"),
@@ -366,6 +374,22 @@ mod tests {
         .into_iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect::<HashMap<String, String>>();
+        assert_eq!(config.config_map().clone(), expected_config);
+    }
+
+    #[test]
+    fn update_auth_config_tls_without_ca_probes_system_store() {
+        let mut config = ClientConfig::new();
+        let tls = TlsConfig {
+            insecure_skip_verify: false,
+            ca_cert: None,
+            client_auth: None,
+        };
+        update_auth_config(&mut config, Some(tls), None);
+        let expected_config = [("security.protocol", "SSL"), ("ssl.ca.location", "probe")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect::<HashMap<String, String>>();
         assert_eq!(config.config_map().clone(), expected_config);
     }
 }
