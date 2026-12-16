@@ -3268,6 +3268,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Quick Start">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-slowest-edge-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the slowest edge first
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5466,6 +5483,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Quick Start">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-slowest-edge-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the slowest edge first
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5657,10 +5691,43 @@
 <ul>
 <li><a href="https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-map.yaml">Join on Map Vertex</a></li>
 <li><a href="https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-reduce.yaml">Join on Reduce Vertex</a></li>
-<li><a href="https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-sink.yaml">Join on Sink Vertex</a></li>
-<li><a href="https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-self.yaml">Cycle to Self</a></li>
-<li><a href="https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-prev.yaml">Cycle to Previous</a></li>
 </ul>
+<h4 id="reading-the-slowest-edge-first">Reading the slowest edge first<a class="headerlink" href="#reading-the-slowest-edge-first" title="Permanent link">&para;</a></h4>
+<p>A Reduce vertex can only close a window once the watermark of every incoming edge has passed the end of the window. When one incoming edge is much faster than the other, reading the fast edge ahead only grows the state of the windows that cannot close yet.</p>
+<p>So a Reduce join reads the incoming edges with the lowest watermarks first. In each read, it reads an edge only if its watermark is within a max skew of the lowest watermark across the incoming edges. Edges further ahead are left in their buffers until the slower edges catch up, which also applies back pressure to the upstream of the fast edge. An edge whose watermark is not known yet is always read, so that a source that has not produced anything does not hold back the others. An idle edge does not hold back the others either, because its watermark moves forward with the idle watermark.</p>
+<p>The max skew defaults to the window <code>length</code> for fixed and sliding windows, and to the <code>timeout</code> for session and accumulator windows. It can be changed with environment variables on the Reduce vertex:</p>
+<table>
+<thead>
+<tr>
+<th>Environment variable</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NUMAFLOW_REDUCE_JOIN_MAX_SKEW_MS</code></td>
+<td>The max skew in milliseconds. <code>0</code> reads only the edges with the lowest watermark.</td>
+</tr>
+<tr>
+<td><code>NUMAFLOW_REDUCE_JOIN_LWF_ENABLED</code></td>
+<td>Set to <code>false</code> to read every incoming edge in every read.</td>
+</tr>
+</tbody>
+</table>
+<p><div class="highlight"><pre><span></span><code><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">compute-sum</span>
+<span class="w">      </span><span class="nt">containerTemplate</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">env</span><span class="p">:</span>
+<span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">NUMAFLOW_REDUCE_JOIN_MAX_SKEW_MS</span>
+<span class="w">            </span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="s">"30000"</span>
+<span class="w">      </span><span class="nt">udf</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">groupBy</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">window</span><span class="p">:</span>
+<span class="w">            </span><span class="nt">fixed</span><span class="p">:</span>
+<span class="w">              </span><span class="nt">length</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60s</span>
+</code></pre></div>
+- <a href="https://github.com/numaproj/numaflow/blob/main/examples/11-join-on-sink.yaml">Join on Sink Vertex</a>
+- <a href="https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-self.yaml">Cycle to Self</a>
+- <a href="https://github.com/numaproj/numaflow/blob/main/examples/10-cycle-to-prev.yaml">Cycle to Previous</a></p>
 <h2 id="why-do-we-need-join">Why do we need JOIN<a class="headerlink" href="#why-do-we-need-join" title="Permanent link">&para;</a></h2>
 <h3 id="without-join">Without JOIN<a class="headerlink" href="#without-join" title="Permanent link">&para;</a></h3>
 <p>Without JOIN, Numaflow could only allow users to build <a href="../../../core-concepts/pipeline/">pipelines</a> where <a href="../../../core-concepts/vertex/">vertices</a>
