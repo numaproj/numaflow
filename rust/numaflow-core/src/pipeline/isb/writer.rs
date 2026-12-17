@@ -1752,6 +1752,110 @@ mod simple_buffer_tests {
         assert_eq!(adapter.pending_count(), 3);
     }
 
+    /// Sends 10 messages through a `paf_concurrency=1` writer, waits for all acks, then
+    /// asserts the buffer holds exactly those 10 messages in send order.
+    async fn assert_one_permit_writes_in_send_order(adapter: &SimpleBufferAdapter) {
+        use crate::pipeline::isb::ISBReader;
+
+        const COUNT: i64 = 10;
+        // Resolve latency gives concurrent write tasks a chance to interleave.
+        adapter.error_injector().set_resolve_latency(5);
+        let (orchestrator, cancel) = create_single_stream_orchestrator(
+            adapter,
+            "test-buffer",
+            BufferFullStrategy::RetryUntilSuccess,
+            1,
+        );
+
+        let (tx, rx) = mpsc::channel(20);
+        let handle = orchestrator
+            .streaming_write(ReceiverStream::new(rx), cancel.clone())
+            .await
+            .unwrap();
+
+        let mut ack_rxs = vec![];
+        for i in 0..COUNT {
+            let (msg, ack_rx) = create_test_message(i, &format!("msg-{}", i), None);
+            ack_rxs.push(ack_rx);
+            tx.send(msg).await.unwrap();
+        }
+        drop(tx);
+
+        for ack_rx in ack_rxs {
+            let ack = tokio::time::timeout(Duration::from_secs(5), ack_rx)
+                .await
+                .expect("Should receive ack")
+                .unwrap();
+            assert_eq!(ack, ReadAck::Ack);
+        }
+        handle.await.unwrap().unwrap();
+
+        let written = adapter
+            .reader()
+            .fetch(100, Duration::from_millis(100))
+            .await
+            .unwrap();
+        let payloads: Vec<_> = written.iter().map(|m| m.value.clone()).collect();
+        let expected: Vec<_> = (0..COUNT)
+            .map(|i| Bytes::from(format!("msg-{}", i)))
+            .collect();
+        assert_eq!(payloads, expected, "ISB write order must equal send order");
+    }
+
+    /// Test: a failed write is retried without letting later messages overtake it.
+    #[tokio::test]
+    async fn test_paf_concurrency_one_preserves_order_on_write_retry() {
+        let adapter = SimpleBufferAdapter::new(SimpleBuffer::new(100, 0, "test-buffer"));
+        adapter.error_injector().fail_writes(1);
+
+        assert_one_permit_writes_in_send_order(&adapter).await;
+
+        assert!(
+            !adapter.error_injector().should_fail_write(),
+            "injected write failure should have been consumed"
+        );
+    }
+
+    /// Test: a failed PAF resolution falls back to `write_with_retry` without reordering.
+    #[tokio::test]
+    async fn test_paf_concurrency_one_preserves_order_on_resolve_retry() {
+        let adapter = SimpleBufferAdapter::new(SimpleBuffer::new(100, 0, "test-buffer"));
+        adapter.error_injector().fail_resolves(1);
+
+        assert_one_permit_writes_in_send_order(&adapter).await;
+
+        assert!(
+            !adapter.error_injector().should_fail_resolve(),
+            "injected resolve failure should have been consumed"
+        );
+    }
+
+    /// Test: messages blocked by a full buffer are written in send order once it clears.
+    #[tokio::test]
+    async fn test_paf_concurrency_one_preserves_order_when_buffer_full() {
+        let adapter = SimpleBufferAdapter::new(SimpleBuffer::new(100, 0, "test-buffer"));
+        adapter.error_injector().set_buffer_full(true);
+
+        // Clear the full flag after a delay, reporting what was written while it was set.
+        let releaser = {
+            let adapter = adapter.clone();
+            tokio::spawn(async move {
+                sleep(Duration::from_millis(100)).await;
+                let written_while_full = adapter.pending_count();
+                adapter.error_injector().set_buffer_full(false);
+                written_while_full
+            })
+        };
+
+        assert_one_permit_writes_in_send_order(&adapter).await;
+
+        assert_eq!(
+            releaser.await.unwrap(),
+            0,
+            "nothing should be written while the buffer is full"
+        );
+    }
+
     // ==================== Multi-Stream Tests ====================
 
     /// Helper to create ISBWriterOrchestrator with multiple downstream vertices.
