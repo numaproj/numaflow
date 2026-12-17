@@ -443,8 +443,13 @@ impl PipelineConfig {
 
         let isb_client_config = isb::ISBClientConfig::from_env(&env_vars)?;
 
-        // Single-partition reads and per-partition watermarks; false for Source and Reduce.
-        // Source write order is enforced via `writer_concurrency`.
+        // Determine if ordered processing is enabled for this vertex
+        // Logic follows Go's GetEffectiveOrderedConfig():
+        // - Source vertices' reads are ordered
+        // - Reduce vertices always return false (already partitioned by replica ID)
+        // - For Map/Sink vertices, use vertex-level ordered config if present
+        // Note: Pipeline-level config would be resolved by the controller before
+        // setting the vertex spec, so we only need to check vertex-level here
         let ordered_processing_enabled =
             if vertex_type == VertexType::Source || vertex_type == VertexType::ReduceUDF {
                 false
