@@ -122,12 +122,12 @@ describe("PodViewNext", () => {
     expect(container.querySelector(".pod-view-next-logs")).toBeInTheDocument();
   });
 
-  it("asks for explicit pod selection with numa as the default container", () => {
+  it("auto-selects the first pod with numa as the default container", () => {
     renderPodView();
 
     expect(mockedUsePodViewState).toHaveBeenCalledWith(
       expect.objectContaining({ vertexId: "vertex" }),
-      { autoSelectFirstPod: false, defaultContainer: "numa", active: true }
+      { autoSelectFirstPod: true, defaultContainer: "numa", active: true }
     );
   });
 

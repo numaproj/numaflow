@@ -40,7 +40,7 @@ export function resolveContainerForPod(
 }
 
 export interface PodViewStateOptions {
-  /** Classic selects the first pod on load; Beta waits for an explicit click or a `pod` URL param. */
+  /** Select the first pod on load when no pod is chosen via click or a `pod` URL param. */
   autoSelectFirstPod?: boolean;
   /** Container chosen when a pod is selected, if the pod runs it. */
   defaultContainer?: string;
@@ -80,7 +80,7 @@ export function usePodViewState(
       type,
       setSelectedPod,
       setSelectedContainer,
-      { autoSelectFirstPod, active }
+      { autoSelectFirstPod, active, defaultContainer }
     );
 
   const fetchRuntime = useCallback(async () => {

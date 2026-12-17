@@ -21,7 +21,12 @@ export const usePodsViewFetch = (
   {
     autoSelectFirstPod = true,
     active = true,
-  }: { autoSelectFirstPod?: boolean; active?: boolean } = {}
+    defaultContainer,
+  }: {
+    autoSelectFirstPod?: boolean;
+    active?: boolean;
+    defaultContainer?: string;
+  } = {}
 ) => {
   const [pods, setPods] = useState<Pod[] | undefined>(undefined);
   const [podsErr, setPodsErr] = useState<any[] | undefined>(undefined);
@@ -147,8 +152,13 @@ export const usePodsViewFetch = (
       );
       if (selectionExists) return;
       if (autoSelectFirstPod) {
-        setSelectedPod(pods[0]);
-        setSelectedContainer(pods[0]?.containers[0]);
+        const first = pods[0];
+        setSelectedPod(first);
+        setSelectedContainer(
+          defaultContainer && first?.containers?.includes(defaultContainer)
+            ? defaultContainer
+            : first?.containers?.[0]
+        );
       } else if (selectedPod) {
         setSelectedPod(undefined);
         setSelectedContainer(undefined);

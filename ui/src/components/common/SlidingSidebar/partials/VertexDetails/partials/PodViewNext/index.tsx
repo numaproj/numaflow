@@ -33,7 +33,7 @@ import { VertexHealthStrip } from "./VertexHealthStrip";
 import "./style.css";
 
 const BETA_SELECTION: PodViewStateOptions = {
-  autoSelectFirstPod: false,
+  autoSelectFirstPod: true,
   defaultContainer: "numa",
 };
 
