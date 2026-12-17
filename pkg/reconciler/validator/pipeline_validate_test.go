@@ -1735,7 +1735,7 @@ func TestValidateOrderedProcessing(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "source vertex with ordered config - should be ignored (always ordered)",
+			name: "source vertex with ordered config - should be ignored",
 			pl: dfv1.Pipeline{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-pl",

@@ -1038,13 +1038,13 @@ func isOrderedMapOrSink(pl dfv1.Pipeline, v dfv1.AbstractVertex) bool {
 // validateOrderedProcessing validates the ordered processing configuration.
 // For map and sink vertices with ordered processing enabled:
 // - Scale config (min/max) must not be set by user
-// Note: Source vertices are always ordered, and reduce vertices are already partitioned,
-// so ordered processing only applies to map and sink vertices.
+// Note: ordered config does not change Source vertices (numa serializes their ISB writes when a
+// downstream vertex is ordered), and reduce vertices are already partitioned.
 func validateOrderedProcessing(pl dfv1.Pipeline) error {
 	// Iterate through all vertices to validate ordered processing configuration
 	for _, v := range pl.Spec.Vertices {
 		// Skip source and reduce vertices - ordered processing only applies to map and sink
-		// Source vertices are always ordered by nature
+		// Source vertices: ordered config does not affect their concurrency, replicas or validation
 		// Reduce vertices are already partitioned and ordered
 		if v.IsASource() || v.IsReduceUDF() {
 			continue
