@@ -443,10 +443,8 @@ impl PipelineConfig {
 
         let isb_client_config = isb::ISBClientConfig::from_env(&env_vars)?;
 
-        // Whether this vertex reads a single partition per replica and uses per-partition
-        // watermarks. False for Source and Reduce; for Map/Sink it is the vertex-level
-        // `ordered` setting (the controller resolves pipeline-level). Source write order is
-        // handled via `writer_concurrency`.
+        // Single-partition reads and per-partition watermarks; false for Source and Reduce.
+        // Source write order is enforced via `writer_concurrency`.
         let ordered_processing_enabled =
             if vertex_type == VertexType::Source || vertex_type == VertexType::ReduceUDF {
                 false
@@ -627,14 +625,8 @@ impl PipelineConfig {
             .unwrap_or(DEFAULT_GRACEFUL_SHUTDOWN_TIME_SECS);
 
         let env_writer_concurrency: Option<usize> = get_var(ENV_WRITE_CONCURRENCY_SIZE)
-            .and_then(|s| {
-                s.parse().map_err(|e| {
-                    Error::Config(format!(
-                        "Parsing value of {ENV_WRITE_CONCURRENCY_SIZE}: {e:?}"
-                    ))
-                })
-            })
-            .ok();
+            .ok()
+            .and_then(|s| s.parse().ok());
 
         // A single write permit keeps ISB writes in read order. Needed for ordered vertices
         // and for sources feeding an ordered vertex.
@@ -644,8 +636,11 @@ impl PipelineConfig {
                     .iter()
                     .any(|t| t.ordered_processing_enabled));
         let writer_concurrency = if serialize_writes {
-            if env_writer_concurrency.is_some_and(|v| v != 1) {
-                warn!("{ENV_WRITE_CONCURRENCY_SIZE} is overridden to 1 for ordered processing");
+            if let Some(v) = env_writer_concurrency.filter(|&v| v != 1) {
+                warn!(
+                    configured = v,
+                    "{ENV_WRITE_CONCURRENCY_SIZE} is overridden to 1 for ordered processing"
+                );
             }
             1
         } else {
@@ -2000,6 +1995,23 @@ mod tests {
         );
         let config = load_source_with_to_edges(&edges, &[("WRITE_CONCURRENCY_SIZE", "100")]);
         assert_eq!(config.writer_concurrency, 1);
+    }
+
+    #[test]
+    fn test_writer_concurrency_env_one_for_ordered_source() {
+        let edges = format!(
+            "[{}]",
+            source_edge("out", r#", "toVertexOrdered": {"enabled": true}"#)
+        );
+        let config = load_source_with_to_edges(&edges, &[("WRITE_CONCURRENCY_SIZE", "1")]);
+        assert_eq!(config.writer_concurrency, 1);
+    }
+
+    #[test]
+    fn test_writer_concurrency_unparsable_env_falls_back_for_unordered_source() {
+        let edges = format!("[{}]", source_edge("out", ""));
+        let config = load_source_with_to_edges(&edges, &[("WRITE_CONCURRENCY_SIZE", "abc")]);
+        assert_eq!(config.writer_concurrency, config.concurrency);
     }
 
     #[test]

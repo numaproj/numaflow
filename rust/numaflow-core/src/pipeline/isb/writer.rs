@@ -1816,7 +1816,8 @@ mod simple_buffer_tests {
         );
     }
 
-    /// Test: a failed PAF resolution falls back to `write_with_retry` without reordering.
+    /// Test: a failed PAF resolution is retried with no drop, duplicate or reorder at one permit.
+    /// The in-memory adapter fails via the PAF, so `write_to_stream`'s sync retry arm is not hit.
     #[tokio::test]
     async fn test_paf_concurrency_one_preserves_order_on_resolve_retry() {
         let adapter = SimpleBufferAdapter::new(SimpleBuffer::new(100, 0, "test-buffer"));
@@ -1830,7 +1831,8 @@ mod simple_buffer_tests {
         );
     }
 
-    /// Test: messages blocked by a full buffer are written in send order once it clears.
+    /// Test: buffer-full retries lose and duplicate nothing and keep send order at one permit.
+    /// Like the resolve-retry test, it does not tell one permit from many.
     #[tokio::test]
     async fn test_paf_concurrency_one_preserves_order_when_buffer_full() {
         let adapter = SimpleBufferAdapter::new(SimpleBuffer::new(100, 0, "test-buffer"));

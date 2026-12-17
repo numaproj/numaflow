@@ -666,11 +666,8 @@ func buildVertices(pl *dfv1.Pipeline, log *zap.SugaredLogger) map[string]dfv1.Ve
 		// Resolve and set the effective ordered config on the vertex
 		// This merges pipeline-level and vertex-level ordered config so the vertex is self-contained
 		resolveOrderedConfig(pl, vCopy)
-		// When ordered processing is enabled on a Map/Sink vertex, force the in-flight cap to 1 so
-		// each partition processes one message at a time. Source and Reduce vertices are left alone:
-		// a source's ISB writes are serialized by numa when a downstream vertex is ordered, and reduce
-		// is partitioned by key. We override even if the user set concurrency explicitly: ordered
-		// processing without concurrency=1 would silently violate the FIFO contract.
+		// Ordered Map/Sink is forced to concurrency 1 even if user-set, to keep FIFO. Sources are
+		// serialized by numa when downstream is ordered; reduce is partitioned by key.
 		if vCopy.IsOrdered() && (vCopy.IsMapUDF() || vCopy.IsASink()) {
 			if vCopy.Limits == nil {
 				vCopy.Limits = &dfv1.VertexLimits{}
