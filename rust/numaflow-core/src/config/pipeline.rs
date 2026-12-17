@@ -5,7 +5,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use numaflow_models::models::{ForwardConditions, Vertex};
 use serde_json::from_slice;
-use tracing::info;
+use tracing::{info, warn};
 
 use super::ENV_READ_AHEAD;
 use crate::Result;
@@ -443,13 +443,10 @@ impl PipelineConfig {
 
         let isb_client_config = isb::ISBClientConfig::from_env(&env_vars)?;
 
-        // Determine if ordered processing is enabled for this vertex
-        // Logic follows Go's GetEffectiveOrderedConfig():
-        // - Source vertices are always ordered (no partitions to read from)
-        // - Reduce vertices always return false (already partitioned by replica ID)
-        // - For Map/Sink vertices, use vertex-level ordered config if present
-        // Note: Pipeline-level config would be resolved by the controller before
-        // setting the vertex spec, so we only need to check vertex-level here
+        // Whether this vertex reads a single partition per replica and uses per-partition
+        // watermarks. False for Source and Reduce; for Map/Sink it is the vertex-level
+        // `ordered` setting (the controller resolves pipeline-level). Source write order is
+        // handled via `writer_concurrency`.
         let ordered_processing_enabled =
             if vertex_type == VertexType::Source || vertex_type == VertexType::ReduceUDF {
                 false
@@ -629,18 +626,36 @@ impl PipelineConfig {
             .and_then(|s| s.parse().ok())
             .unwrap_or(DEFAULT_GRACEFUL_SHUTDOWN_TIME_SECS);
 
+        let env_writer_concurrency: Option<usize> = get_var(ENV_WRITE_CONCURRENCY_SIZE)
+            .and_then(|s| {
+                s.parse().map_err(|e| {
+                    Error::Config(format!(
+                        "Parsing value of {ENV_WRITE_CONCURRENCY_SIZE}: {e:?}"
+                    ))
+                })
+            })
+            .ok();
+
+        // A single write permit keeps ISB writes in read order. Needed for ordered vertices
+        // and for sources feeding an ordered vertex.
+        let serialize_writes = ordered_processing_enabled
+            || (vertex_type == VertexType::Source
+                && to_vertex_config
+                    .iter()
+                    .any(|t| t.ordered_processing_enabled));
+        let writer_concurrency = if serialize_writes {
+            if env_writer_concurrency.is_some_and(|v| v != 1) {
+                warn!("{ENV_WRITE_CONCURRENCY_SIZE} is overridden to 1 for ordered processing");
+            }
+            1
+        } else {
+            env_writer_concurrency.unwrap_or(concurrency)
+        };
+
         Ok(PipelineConfig {
             batch_size: batch_size as usize,
             concurrency,
-            writer_concurrency: get_var(ENV_WRITE_CONCURRENCY_SIZE)
-                .and_then(|s| {
-                    s.parse().map_err(|e| {
-                        Error::Config(format!(
-                            "Parsing value of {ENV_WRITE_CONCURRENCY_SIZE}: {e:?}"
-                        ))
-                    })
-                })
-                .unwrap_or(concurrency),
+            writer_concurrency,
             read_timeout: Duration::from_millis(timeout_in_ms as u64),
             graceful_shutdown_time: Duration::from_secs(graceful_shutdown_time_secs),
             pipeline_name: Box::leak(pipeline_name.into_boxed_str()),
@@ -1915,5 +1930,110 @@ mod tests {
             .map(|f| f.reader_config.streams.first().unwrap().partition)
             .collect();
         assert_eq!(partitions, vec![replica, replica]);
+    }
+
+    /// Loads a Source vertex with the given `toEdges` JSON array and extra env vars.
+    fn load_source_with_to_edges(to_edges: &str, extra_env: &[(&str, &str)]) -> PipelineConfig {
+        let pipeline_cfg = format!(
+            r#"{{
+                "metadata": {{"name": "test-source", "namespace": "default", "creationTimestamp": null}},
+                "spec": {{
+                    "name": "in",
+                    "source": {{"generator": {{"rpu": 100000, "duration": "1s", "msgSize": 8}}}},
+                    "pipelineName": "test-pipeline",
+                    "interStepBufferServiceName": "",
+                    "replicas": 0,
+                    "toEdges": {to_edges}
+                }},
+                "status": {{"phase": "", "replicas": 0, "desiredReplicas": 0, "lastScaledAt": null}}
+            }}"#
+        );
+        let mut env_vars = vec![("NUMAFLOW_ISBSVC_JETSTREAM_URL", "localhost:4222")];
+        env_vars.extend_from_slice(extra_env);
+        PipelineConfig::load(BASE64_STANDARD.encode(pipeline_cfg), env_vars).unwrap()
+    }
+
+    fn source_edge(to: &str, ordered: &str) -> String {
+        format!(
+            r#"{{"from": "in", "to": "{to}", "fromVertexType": "Source", "toVertexType": "Sink",
+                "partitions": 1{ordered}}}"#
+        )
+    }
+
+    #[test]
+    fn test_writer_concurrency_source_with_ordered_to_edge() {
+        let edges = format!(
+            "[{}]",
+            source_edge("out", r#", "toVertexOrdered": {"enabled": true}"#)
+        );
+        let config = load_source_with_to_edges(&edges, &[]);
+        assert_eq!(config.writer_concurrency, 1);
+        assert!(!config.ordered_processing_enabled);
+    }
+
+    #[test]
+    fn test_writer_concurrency_source_without_ordered_to_edge() {
+        for ordered in ["", r#", "toVertexOrdered": {"enabled": false}"#] {
+            let edges = format!("[{}]", source_edge("out", ordered));
+            let config = load_source_with_to_edges(&edges, &[]);
+            assert_eq!(config.writer_concurrency, config.concurrency);
+            assert_eq!(config.writer_concurrency, 500);
+        }
+    }
+
+    #[test]
+    fn test_writer_concurrency_source_with_one_of_two_edges_ordered() {
+        let edges = format!(
+            "[{}, {}]",
+            source_edge("unordered", ""),
+            source_edge("ordered", r#", "toVertexOrdered": {"enabled": true}"#)
+        );
+        let config = load_source_with_to_edges(&edges, &[]);
+        assert_eq!(config.writer_concurrency, 1);
+    }
+
+    #[test]
+    fn test_writer_concurrency_env_overridden_for_ordered_source() {
+        let edges = format!(
+            "[{}]",
+            source_edge("out", r#", "toVertexOrdered": {"enabled": true}"#)
+        );
+        let config = load_source_with_to_edges(&edges, &[("WRITE_CONCURRENCY_SIZE", "100")]);
+        assert_eq!(config.writer_concurrency, 1);
+    }
+
+    #[test]
+    fn test_writer_concurrency_env_respected_for_unordered_source() {
+        let edges = format!("[{}]", source_edge("out", ""));
+        let config = load_source_with_to_edges(&edges, &[("WRITE_CONCURRENCY_SIZE", "100")]);
+        assert_eq!(config.writer_concurrency, 100);
+    }
+
+    #[test]
+    fn test_writer_concurrency_env_overridden_for_ordered_map() {
+        let pipeline_cfg = r#"{
+            "metadata": {"name": "test-map", "namespace": "default", "creationTimestamp": null},
+            "spec": {
+                "name": "map-vertex",
+                "udf": {"container": {"image": "test-image"}},
+                "ordered": {"enabled": true},
+                "pipelineName": "test-pipeline",
+                "interStepBufferServiceName": "",
+                "replicas": 0,
+                "fromEdges": [{
+                    "from": "in", "to": "map-vertex",
+                    "fromVertexType": "Source", "toVertexType": "MapUDF", "partitions": 1
+                }],
+                "toEdges": []
+            },
+            "status": {"phase": "", "replicas": 0, "desiredReplicas": 0, "lastScaledAt": null}
+        }"#;
+        let env_vars = [
+            ("NUMAFLOW_ISBSVC_JETSTREAM_URL", "localhost:4222"),
+            ("WRITE_CONCURRENCY_SIZE", "100"),
+        ];
+        let config = PipelineConfig::load(BASE64_STANDARD.encode(pipeline_cfg), env_vars).unwrap();
+        assert!(config.ordered_processing_enabled);
+        assert_eq!(config.writer_concurrency, 1);
     }
 }
