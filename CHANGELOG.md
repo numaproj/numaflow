@@ -169,6 +169,17 @@
  * sbbuilds
  * will-flemmer
 
+## v1.8.6 (2026-12-17)
+
+ * [e773d522d](https://github.com/numaproj/numaflow/commit/e773d522de13000bcc8bdeb92e1b2cd5963bfc27) Update manifests to v1.8.6
+ * [6fd4c43c5](https://github.com/numaproj/numaflow/commit/6fd4c43c50ff95c345355e0e38f9d6cd67588471) make codegen with go1.25
+ * [20122d672](https://github.com/numaproj/numaflow/commit/20122d672442ca570a8446a2b8ab305fbdf2e20a) fix(numaflow-kafka): enable probing for default certs (#3876)
+
+### Contributors
+
+ * Vaibhav Kant Tiwari
+ * Vaibhav Tiwari
+
 ## v1.8.5 (2026-12-15)
 
  * [93a52deac](https://github.com/numaproj/numaflow/commit/93a52deac357c86d0e6ec7ef0e22345281990ffc) Update manifests to v1.8.5
