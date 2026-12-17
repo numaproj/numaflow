@@ -80,6 +80,7 @@ describe("usePodViewState", () => {
     expect(mockedUsePodsViewFetch.mock.calls[0][7]).toEqual({
       autoSelectFirstPod: false,
       active: true,
+      defaultContainer: "numa",
     });
   });
 
