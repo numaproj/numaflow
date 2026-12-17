@@ -65,6 +65,7 @@ export interface MetricsProps {
   presets?: any;
   pod?: Pod;
   podName?: string;
+  vertexSpec?: any;
 }
 
 export function Metrics({
@@ -77,6 +78,7 @@ export function Metrics({
   podName,
   setMetricsFound,
   presets,
+  vertexSpec,
 }: MetricsProps) {
   const resolvedPodName = pod?.name || podName;
   const location = useLocation();
@@ -155,16 +157,19 @@ export function Metrics({
 
   if (discoveredMetrics == undefined) return <Box>No metrics found</Box>;
 
-  const hasContainer = (containerName: string) =>
-    !pod?.containers || pod.containers.includes(containerName);
+  const hasStage = (stage: "udf" | "transformer") => {
+    if (vertexSpec) {
+      return stage === "udf"
+        ? !!vertexSpec.udf
+        : !!vertexSpec.source?.transformer;
+    }
+    return !pod?.containers || pod.containers.includes(stage);
+  };
 
   const shouldShowMetric = (metric: any) => {
     const displayName = metric?.display_name;
-    if (UDF_METRICS.includes(displayName) && !hasContainer("udf")) return false;
-    if (
-      TRANSFORMER_METRICS.includes(displayName) &&
-      !hasContainer("transformer")
-    )
+    if (UDF_METRICS.includes(displayName) && !hasStage("udf")) return false;
+    if (TRANSFORMER_METRICS.includes(displayName) && !hasStage("transformer"))
       return false;
     return true;
   };

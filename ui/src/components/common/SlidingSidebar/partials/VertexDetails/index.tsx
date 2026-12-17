@@ -590,6 +590,7 @@ export function VertexDetails({
                 pipelineId={pipelineId}
                 type={type}
                 vertexId={vertexId}
+                vertexSpec={vertexSpec}
                 pod={metricsPod}
                 podName={
                   metricsPod?.name ||
