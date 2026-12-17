@@ -12,7 +12,7 @@ resources:
 
 images:
   - name: quay.io/numaproj/numaflow
-    newTag: v1.8.5
+    newTag: v1.8.6
 
 patches:
   - patch: |-
