@@ -48,11 +48,13 @@ const MetricsHarness = ({
   podName,
   initialExpanded,
   type = "udf",
+  vertexSpec,
 }: {
   search: string;
   podName?: string;
   initialExpanded?: string[];
   type?: string;
+  vertexSpec?: any;
 }) => {
   const [expanded, setExpanded] = useState(
     new Set<string>(initialExpanded || [])
@@ -75,6 +77,7 @@ const MetricsHarness = ({
           type={type}
           vertexId="cat"
           podName={podName}
+          vertexSpec={vertexSpec}
         />
       </VertexDetailsContext.Provider>
     </MemoryRouter>
@@ -83,8 +86,33 @@ const MetricsHarness = ({
 
 const renderMetrics = (
   search: string,
-  options?: { podName?: string; initialExpanded?: string[]; type?: string }
+  options?: {
+    podName?: string;
+    initialExpanded?: string[];
+    type?: string;
+    vertexSpec?: any;
+  }
 ) => render(<MetricsHarness search={search} {...options} />);
+
+const MONO_VERTEX_UDF_ROWS = [
+  "MonoVertex UDF Processing Time Latency",
+  "MonoVertex UDF Error Rate",
+  "MonoVertex UDF Drop Rate",
+];
+const MONO_VERTEX_TRANSFORMER_ROW =
+  "MonoVertex Transformer Processing Time Latency";
+const MONO_VERTEX_COMMON_ROW = "MonoVertex Read Time Latency";
+
+const monoVertexDiscoveredMetrics = {
+  data: [
+    MONO_VERTEX_COMMON_ROW,
+    MONO_VERTEX_TRANSFORMER_ROW,
+    ...MONO_VERTEX_UDF_ROWS,
+  ].map((displayName, i) => ({
+    metric_name: `mvtx_metric_${i}`,
+    display_name: displayName,
+  })),
+};
 
 describe("Metrics", () => {
   const writeText = jest.fn();
@@ -252,5 +280,69 @@ describe("Metrics", () => {
 
     expect(await screen.findByText("Vertex Processing Time Latency")).toBeInTheDocument();
     expect(screen.queryByText("UDF Processing Time Latency")).not.toBeInTheDocument();
+  });
+
+  describe("MonoVertex stage metrics", () => {
+    const source = { generator: { rpu: 5 } };
+    const sink = { log: {} };
+    const udf = { container: { image: "map-cat" } };
+    const transformer = { container: { image: "mapt" } };
+
+    const renderMonoVertex = (vertexSpec?: any) => {
+      mockUseMetricsDiscoveryDataFetch.mockReturnValue({
+        metricsDiscoveryData: monoVertexDiscoveredMetrics,
+        error: undefined,
+        loading: false,
+      });
+      renderMetrics("?vertex=mvtx&vertexTab=metrics", {
+        type: "monoVertex",
+        vertexSpec,
+      });
+    };
+
+    const expectRows = (udfShown: boolean, transformerShown: boolean) => {
+      MONO_VERTEX_UDF_ROWS.forEach((row) =>
+        udfShown
+          ? expect(screen.getByText(row)).toBeInTheDocument()
+          : expect(screen.queryByText(row)).not.toBeInTheDocument()
+      );
+      if (transformerShown) {
+        expect(screen.getByText(MONO_VERTEX_TRANSFORMER_ROW)).toBeInTheDocument();
+      } else {
+        expect(
+          screen.queryByText(MONO_VERTEX_TRANSFORMER_ROW)
+        ).not.toBeInTheDocument();
+      }
+    };
+
+    it("hides UDF and transformer metrics for a source and sink only spec", async () => {
+      renderMonoVertex({ source, sink });
+      expect(await screen.findByText(MONO_VERTEX_COMMON_ROW)).toBeInTheDocument();
+      expectRows(false, false);
+    });
+
+    it("shows only UDF metrics when the spec has a UDF", async () => {
+      renderMonoVertex({ source, sink, udf });
+      expect(await screen.findByText(MONO_VERTEX_COMMON_ROW)).toBeInTheDocument();
+      expectRows(true, false);
+    });
+
+    it("shows only the transformer metric when the source has a transformer", async () => {
+      renderMonoVertex({ source: { ...source, transformer }, sink });
+      expect(await screen.findByText(MONO_VERTEX_COMMON_ROW)).toBeInTheDocument();
+      expectRows(false, true);
+    });
+
+    it("shows UDF and transformer metrics when the spec has both", async () => {
+      renderMonoVertex({ source: { ...source, transformer }, sink, udf });
+      expect(await screen.findByText(MONO_VERTEX_COMMON_ROW)).toBeInTheDocument();
+      expectRows(true, true);
+    });
+
+    it("shows every metric when neither spec nor pod is known", async () => {
+      renderMonoVertex(undefined);
+      expect(await screen.findByText(MONO_VERTEX_COMMON_ROW)).toBeInTheDocument();
+      expectRows(true, true);
+    });
   });
 });
