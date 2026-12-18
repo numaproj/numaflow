@@ -666,12 +666,8 @@ func buildVertices(pl *dfv1.Pipeline, log *zap.SugaredLogger) map[string]dfv1.Ve
 		// Resolve and set the effective ordered config on the vertex
 		// This merges pipeline-level and vertex-level ordered config so the vertex is self-contained
 		resolveOrderedConfig(pl, vCopy)
-		// When ordered processing is enabled on a Map/Sink vertex, force the in-flight cap to 1 so
-		// each partition processes one message at a time. Source and Reduce vertices preserve order
-		// by other means (single-stream-per-replica routing for sources, partition-by-key for
-		// reduce), so we leave their concurrency alone. We override even if the user set
-		// concurrency explicitly: ordered processing without concurrency=1 would silently violate
-		// the FIFO contract.
+		// Ordered Map/Sink is forced to concurrency 1 even if user-set, to keep FIFO. Sources are
+		// serialized by numa when downstream is ordered; reduce is partitioned by key.
 		if vCopy.IsOrdered() && (vCopy.IsMapUDF() || vCopy.IsASink()) {
 			if vCopy.Limits == nil {
 				vCopy.Limits = &dfv1.VertexLimits{}
@@ -702,7 +698,7 @@ func buildVertices(pl *dfv1.Pipeline, log *zap.SugaredLogger) map[string]dfv1.Ve
 		} else if vCopy.IsOrdered() && (vCopy.IsMapUDF() || vCopy.IsASink()) {
 			// For map and sink vertices with ordered processing enabled, set replicas to partition count
 			// This ensures each partition is processed by exactly one pod for ordered processing
-			// Note: Source vertices are always ordered, reduce vertices are already handled above
+			// Note: Source vertices are unaffected by ordered config, reduce vertices are already handled above
 			partitions := pl.NumOfPartitions(v.Name)
 			replicas = int32(partitions)
 			// Disable autoscaling for ordered processing vertices by setting min = max = partitions
