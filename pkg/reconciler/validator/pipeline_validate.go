@@ -732,6 +732,26 @@ func validateSink(sink dfv1.Sink) error {
 		}
 	}
 
+	if sink.Fallback != nil && sink.Fallback.Sqs != nil {
+		if err := validateSQSSink(*sink.Fallback.Sqs); err != nil {
+			return fmt.Errorf("invalid fallback SQS sink: %w", err)
+		}
+	}
+	if sink.OnSuccess != nil && sink.OnSuccess.Sqs != nil {
+		if err := validateSQSSink(*sink.OnSuccess.Sqs); err != nil {
+			return fmt.Errorf("invalid onSuccess SQS sink: %w", err)
+		}
+	}
+	// Fallback and onSuccess sinks see the same routing metadata, so they must use a fixed queue.
+	if sink.Sqs != nil && sink.Sqs.QueueNames != "" {
+		if sink.Fallback != nil && sink.Fallback.Sqs != nil && sink.Fallback.Sqs.QueueNames != "" {
+			return fmt.Errorf("fallback SQS sink must use 'queueName' when the primary SQS sink uses 'queueNames'")
+		}
+		if sink.OnSuccess != nil && sink.OnSuccess.Sqs != nil && sink.OnSuccess.Sqs.QueueNames != "" {
+			return fmt.Errorf("onSuccess SQS sink must use 'queueName' when the primary SQS sink uses 'queueNames'")
+		}
+	}
+
 	return nil
 }
 
@@ -854,37 +874,9 @@ func validateAWSAssumeRole(assumeRole *dfv1.AWSAssumeRole) error {
 // Exactly one of queueName or queueNames is required. All names share awsRegion
 // and queueOwnerAWSAccountID.
 func validateSQSSource(sqs dfv1.SqsSource) error {
-	if sqs.QueueName != "" && sqs.QueueNames != "" {
-		return fmt.Errorf("'queueNames' is mutually exclusive with 'queueName'")
-	}
-	if sqs.QueueName == "" && sqs.QueueNames == "" {
-		return fmt.Errorf("either 'queueName' or 'queueNames' must be specified")
-	}
-
-	var sourceQueueNames []string
-	if sqs.QueueNames != "" {
-		queueNames, err := parseSQSQueueList("queueNames", sqs.QueueNames)
-		if err != nil {
-			return err
-		}
-		sourceQueueNames = queueNames
-
-		seen := make(map[string]struct{}, len(queueNames))
-		for i, queueName := range queueNames {
-			if _, ok := seen[queueName]; ok {
-				return fmt.Errorf("duplicate queue name in 'queueNames': %q", queueName)
-			}
-			seen[queueName] = struct{}{}
-
-			if err := validateSQSQueueIdentity(sqs.AWSRegion, queueName, sqs.QueueOwnerAWSAccountID); err != nil {
-				return fmt.Errorf("invalid queueNames[%d]: %w", i, err)
-			}
-		}
-	} else {
-		sourceQueueNames = []string{sqs.QueueName}
-		if err := validateSQSQueueIdentity(sqs.AWSRegion, sqs.QueueName, sqs.QueueOwnerAWSAccountID); err != nil {
-			return err
-		}
+	sourceQueueNames, err := validateSQSQueueSelection(sqs.QueueName, sqs.QueueNames, sqs.AWSRegion, sqs.QueueOwnerAWSAccountID)
+	if err != nil {
+		return err
 	}
 
 	if sqs.DeadLetterQueues == "" {
@@ -923,6 +915,41 @@ func validateSQSSource(sqs dfv1.SqsSource) error {
 	}
 
 	return nil
+}
+
+// validateSQSQueueSelection validates the queueName/queueNames choice and returns the queues in order.
+func validateSQSQueueSelection(queueName, queueNames, awsRegion, accountID string) ([]string, error) {
+	if queueName != "" && queueNames != "" {
+		return nil, fmt.Errorf("'queueNames' is mutually exclusive with 'queueName'")
+	}
+	if queueName == "" && queueNames == "" {
+		return nil, fmt.Errorf("either 'queueName' or 'queueNames' must be specified")
+	}
+
+	if queueNames == "" {
+		if err := validateSQSQueueIdentity(awsRegion, queueName, accountID); err != nil {
+			return nil, err
+		}
+		return []string{queueName}, nil
+	}
+
+	names, err := parseSQSQueueList("queueNames", queueNames)
+	if err != nil {
+		return nil, err
+	}
+
+	seen := make(map[string]struct{}, len(names))
+	for i, name := range names {
+		if _, ok := seen[name]; ok {
+			return nil, fmt.Errorf("duplicate queue name in 'queueNames': %q", name)
+		}
+		seen[name] = struct{}{}
+
+		if err := validateSQSQueueIdentity(awsRegion, name, accountID); err != nil {
+			return nil, fmt.Errorf("invalid queueNames[%d]: %w", i, err)
+		}
+	}
+	return names, nil
 }
 
 // parseSQSQueueList parses a comma-separated SQS queue-name field. Empty
@@ -964,22 +991,8 @@ func validateSQSQueueIdentity(awsRegion, queueName, queueOwnerAWSAccountID strin
 
 // validateSQSSink validates SQS sink configuration
 func validateSQSSink(sqs dfv1.SqsSink) error {
-	// Basic required field validation
-	if sqs.AWSRegion == "" {
-		return fmt.Errorf("awsRegion is required")
-	}
-	if sqs.QueueName == "" {
-		return fmt.Errorf("queueName is required")
-	}
-	if sqs.QueueOwnerAWSAccountID == "" {
-		return fmt.Errorf("queueOwnerAWSAccountID is required")
-	} else {
-		// Basic AWS Account ID validation
-		// https://docs.aws.amazon.com/organizations/latest/APIReference/API_Account.html
-		validAccountID := regexp.MustCompile(`^\d{12}$`)
-		if !validAccountID.MatchString(sqs.QueueOwnerAWSAccountID) {
-			return fmt.Errorf("queueOwnerAWSAccountID must be a valid 12-digit AWS account ID")
-		}
+	if _, err := validateSQSQueueSelection(sqs.QueueName, sqs.QueueNames, sqs.AWSRegion, sqs.QueueOwnerAWSAccountID); err != nil {
+		return err
 	}
 
 	// Validate assume role if present
