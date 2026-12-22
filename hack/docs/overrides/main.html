@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block outdated %}
+  {% if config.extra.docs_release %}
+    You're viewing the docs for Numaflow {{ config.extra.docs_release }}, which is outdated.
+  {% else %}
+    You're viewing the docs for the unreleased development version of Numaflow.
+  {% endif %}
+  <a href="{{ '../' ~ base_url }}"><strong>Go to the latest release.</strong></a>
+{% endblock %}
