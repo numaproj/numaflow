@@ -39,6 +39,7 @@ Create a file named `sqs-pl.yaml` with either of the following content.
 | `maxReceiveCount` | source spec | Receives before SQS moves a message to its DLQ (default `10`) |
 | `queue_name` | **system** metadata, group `sqs` | **Origin** of this message (single- or multi-queue) |
 | `queueName` | sink spec | **Write** dest (builtin SQS sink; unchanged by origin) |
+| `queueNames` | sink spec | **Write** allowlist (XOR with `queueName`); see [Multiple Queues](../sinks/sqs.md#multiple-queues) |
 
 User metadata group `sqs` is producer or UDF attributes, not origin. See [Source Queue Origin](#source-queue-origin).
 
@@ -249,8 +250,8 @@ metadata** (not headers, not user metadata). This is stamped for both
 
 Transformers and map UDFs copy parent system metadata, so origin survives
 downstream. The builtin `log` sink does not print system metadata; use a UDF or
-UDSink to see it. The builtin SQS sink destination is still that vertex's YAML
-`queueName`.
+UDSink to see it. Origin does not change the builtin SQS sink destination; see
+[Multiple Queues](../sinks/sqs.md#multiple-queues).
 
 ```python
 origin = datum.system_metadata.value("sqs", "queue_name")

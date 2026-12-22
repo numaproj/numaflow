@@ -1,8 +1,8 @@
 use numaflow_sqs::{
-    SQS_METADATA_KEY,
+    SQS_METADATA_KEY, SQS_SINK_QUEUE_NAMES_KEY,
     sink::{SqsSink, SqsSinkMessage},
 };
-use std::time::Instant;
+use std::collections::HashMap;
 
 use crate::error;
 use crate::error::Error;
@@ -35,10 +35,18 @@ impl TryFrom<Message> for SqsSinkMessage {
             }
         }
 
+        let destination = msg
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.user_metadata.get(SQS_METADATA_KEY))
+            .and_then(|sqs_meta| sqs_meta.key_value.get(SQS_SINK_QUEUE_NAMES_KEY))
+            .cloned();
+
         Ok(SqsSinkMessage {
             id,
             message_body: msg.value,
             headers,
+            destination,
         })
     }
 }
@@ -60,69 +68,83 @@ impl From<numaflow_sqs::SqsSinkError> for Error {
     }
 }
 
+fn queue_labels(queue_name: &str) -> Vec<(String, String)> {
+    vec![("queue_name".to_string(), queue_name.to_string())]
+}
+
 impl Sink for SqsSink {
     async fn sink(&mut self, messages: Vec<Message>) -> error::Result<Vec<ResponseFromSink>> {
         let mut result = Vec::with_capacity(messages.len());
-        let labels = vec![("queue_name".to_string(), self.queue_name.to_string())];
 
         let sqs_messages: Vec<SqsSinkMessage> = messages
             .iter()
             .map(|msg| SqsSinkMessage::try_from(msg.clone()))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let message_count = sqs_messages.len();
+        // Kept to attribute failures, as sending consumes the messages.
+        let destinations: Vec<_> = sqs_messages
+            .iter()
+            .map(|msg| msg.destination.clone())
+            .collect();
 
-        let start = Instant::now();
-        let sqs_sink_result = self.sink_messages(sqs_messages).await;
-        let elapsed = start.elapsed().as_micros() as f64;
+        let output = match self.sink_messages(sqs_messages).await {
+            Ok(output) => output,
+            Err(e) => {
+                for destination in &destinations {
+                    if let Ok(queue_name) = self.destination_for(destination.as_ref()) {
+                        sqs_metrics()
+                            .producer
+                            .publish_failure
+                            .get_or_create(&queue_labels(queue_name))
+                            .inc();
+                    }
+                }
+                return Err(Error::from(e));
+            }
+        };
 
-        sqs_metrics()
-            .producer
-            .publish_latency
-            .get_or_create(&labels)
-            .observe(elapsed);
+        for (queue_name, latency) in output.publish_latencies {
+            sqs_metrics()
+                .producer
+                .publish_latency
+                .get_or_create(&queue_labels(queue_name))
+                .observe(latency.as_micros() as f64);
+        }
 
-        if let Err(e) = sqs_sink_result {
+        // (success, failure) per queue
+        let mut counts: HashMap<&str, (u64, u64)> = HashMap::new();
+
+        for sqs_response in output.responses {
+            let status = match sqs_response.status {
+                Ok(_) => ResponseStatusFromSink::Success,
+                Err(err) => ResponseStatusFromSink::Failed(err.to_string()),
+            };
+            if let Some(queue_name) = sqs_response.queue_name {
+                let (success, failure) = counts.entry(queue_name).or_default();
+                match status {
+                    ResponseStatusFromSink::Success => *success += 1,
+                    _ => *failure += 1,
+                }
+            }
+            result.push(ResponseFromSink {
+                id: sqs_response.id,
+                status,
+            });
+        }
+
+        for (queue_name, (success, failure)) in counts {
+            let labels = queue_labels(queue_name);
+            sqs_metrics()
+                .producer
+                .publish_success
+                .get_or_create(&labels)
+                .inc_by(success);
             sqs_metrics()
                 .producer
                 .publish_failure
                 .get_or_create(&labels)
-                .inc_by(message_count as u64);
-            return Err(Error::from(e));
+                .inc_by(failure);
         }
-
-        let mut success_count = 0u64;
-        let mut failure_count = 0u64;
-
-        for sqs_response in sqs_sink_result?.iter() {
-            match &sqs_response.status {
-                Ok(_) => {
-                    result.push(ResponseFromSink {
-                        id: sqs_response.id.clone(),
-                        status: ResponseStatusFromSink::Success,
-                    });
-                    success_count += 1;
-                }
-                Err(err) => {
-                    result.push(ResponseFromSink {
-                        id: sqs_response.id.clone(),
-                        status: ResponseStatusFromSink::Failed(err.to_string()),
-                    });
-                    failure_count += 1;
-                }
-            }
-        }
-
-        sqs_metrics()
-            .producer
-            .publish_success
-            .get_or_create(&labels)
-            .inc_by(success_count);
-        sqs_metrics()
-            .producer
-            .publish_failure
-            .get_or_create(&labels)
-            .inc_by(failure_count);
 
         Ok(result)
     }
@@ -135,10 +157,22 @@ mod unit_tests {
 
     use crate::message::{Message, MessageID, Offset, StringOffset};
     use crate::metadata::{KeyValueGroup, Metadata};
+    use aws_sdk_sqs::config::{BehaviorVersion, Credentials, Region};
+    use aws_sdk_sqs::operation::get_queue_url::GetQueueUrlOutput;
+    use aws_sdk_sqs::operation::send_message_batch::{
+        SendMessageBatchError, SendMessageBatchOutput,
+    };
+    use aws_sdk_sqs::types::SendMessageBatchResultEntry;
+    use aws_smithy_mocks::{MockResponseInterceptor, Rule, RuleMode, mock};
     use bytes::Bytes;
     use chrono::Utc;
     use numaflow_sqs::SQS_METADATA_KEY;
-    use numaflow_sqs::sink::SqsSinkMessage;
+    use numaflow_sqs::sink::{
+        SqsSink, SqsSinkBuilder, SqsSinkConfig, SqsSinkMessage, SqsSinkQueues,
+    };
+
+    use crate::metrics::sqs_metrics;
+    use crate::sinker::sink::{ResponseStatusFromSink, Sink};
 
     #[test]
     fn test_message_to_sqs_sink_message_with_headers_only() {
@@ -296,6 +330,188 @@ mod unit_tests {
             Some(&"overridden-group".to_string())
         );
     }
+
+    fn message(index: i32, headers: HashMap<String, String>, metadata: Metadata) -> Message {
+        Message {
+            value: Bytes::from("test payload"),
+            id: MessageID {
+                vertex_name: "test".to_string().into(),
+                offset: "offset".to_string().into(),
+                index,
+            },
+            headers: Arc::new(headers),
+            metadata: Some(Arc::new(metadata)),
+            ..Default::default()
+        }
+    }
+
+    fn sqs_group(key: &str, value: Bytes) -> HashMap<String, KeyValueGroup> {
+        HashMap::from([(
+            SQS_METADATA_KEY.to_string(),
+            KeyValueGroup {
+                key_value: HashMap::from([(key.to_string(), value)]),
+            },
+        )])
+    }
+
+    fn routed_message(index: i32, value: Bytes) -> Message {
+        let metadata = Metadata {
+            user_metadata: sqs_group("queue_names", value),
+            ..Default::default()
+        };
+        message(index, HashMap::new(), metadata)
+    }
+
+    #[test]
+    fn test_destination_read_from_user_metadata() {
+        let msg = routed_message(0, Bytes::from("refunds-out"));
+        let sink_msg: SqsSinkMessage = msg.try_into().unwrap();
+        assert_eq!(sink_msg.destination, Some(Bytes::from("refunds-out")));
+    }
+
+    #[test]
+    fn test_destination_ignores_headers_and_sys_metadata() {
+        let headers = HashMap::from([("queue_names".to_string(), "from-header".to_string())]);
+        let metadata = Metadata {
+            sys_metadata: HashMap::from([(
+                SQS_METADATA_KEY.to_string(),
+                KeyValueGroup {
+                    key_value: HashMap::from([
+                        ("queue_name".to_string(), Bytes::from("from-sys")),
+                        ("queue_names".to_string(), Bytes::from("from-sys")),
+                    ]),
+                },
+            )]),
+            ..Default::default()
+        };
+        let sink_msg: SqsSinkMessage = message(0, headers, metadata).try_into().unwrap();
+        assert_eq!(sink_msg.destination, None);
+    }
+
+    #[test]
+    fn test_destination_preserves_non_utf8_bytes() {
+        let msg = routed_message(0, Bytes::from_static(&[0xff]));
+        let sink_msg: SqsSinkMessage = msg.try_into().unwrap();
+        assert_eq!(sink_msg.destination, Some(Bytes::from_static(&[0xff])));
+    }
+
+    async fn routed_sink(queues: Vec<&'static str>, send_rule: Rule) -> SqsSink {
+        let url_rule = mock!(aws_sdk_sqs::Client::get_queue_url).then_output(|| {
+            GetQueueUrlOutput::builder()
+                .queue_url("https://sqs.us-west-2.amazonaws.com/123456789012/q")
+                .build()
+        });
+        let interceptor = MockResponseInterceptor::new()
+            .rule_mode(RuleMode::MatchAny)
+            .with_rule(&url_rule)
+            .with_rule(&send_rule);
+        let config = aws_sdk_sqs::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .credentials_provider(Credentials::new("key", "secret", None, None, "test"))
+            .region(Region::new("us-west-2"))
+            .interceptor(interceptor)
+            .build();
+
+        SqsSinkBuilder::new(SqsSinkConfig {
+            region: "us-west-2",
+            queues: SqsSinkQueues::Routed(queues),
+            queue_owner_aws_account_id: "123456789012",
+            assume_role_config: None,
+        })
+        .client(aws_sdk_sqs::Client::from_conf(config))
+        .build()
+        .await
+        .unwrap()
+    }
+
+    /// (success, failure) publish counters for a queue; queue names are unique per test.
+    fn publish_counts(queue: &str) -> (u64, u64) {
+        let labels = vec![("queue_name".to_string(), queue.to_string())];
+        let producer = &sqs_metrics().producer;
+        (
+            producer.publish_success.get_or_create(&labels).get(),
+            producer.publish_failure.get_or_create(&labels).get(),
+        )
+    }
+
+    /// Accepts a request with a single entry.
+    fn send_first_ok_rule() -> Rule {
+        mock!(aws_sdk_sqs::Client::send_message_batch).then_output(|| {
+            let entry = SendMessageBatchResultEntry::builder()
+                .id("msg_0")
+                .message_id("sent")
+                .md5_of_message_body("md5")
+                .build()
+                .unwrap();
+            SendMessageBatchOutput::builder()
+                .successful(entry)
+                .set_failed(Some(Vec::new()))
+                .build()
+                .unwrap()
+        })
+    }
+
+    #[tokio::test]
+    async fn test_sink_metrics_use_the_destination_queue() {
+        let mut sink = routed_sink(
+            vec!["metrics-first-q", "metrics-second-q"],
+            send_first_ok_rule(),
+        )
+        .await;
+
+        let responses = sink
+            .sink(vec![routed_message(0, Bytes::from("metrics-second-q"))])
+            .await
+            .unwrap();
+
+        assert_eq!(responses.len(), 1);
+        assert_eq!(publish_counts("metrics-first-q"), (0, 0));
+        assert_eq!(publish_counts("metrics-second-q"), (1, 0));
+    }
+
+    #[tokio::test]
+    async fn test_sink_invalid_destination_fails_only_that_message() {
+        let mut sink = routed_sink(vec!["invalid-route-q"], send_first_ok_rule()).await;
+
+        let responses = sink
+            .sink(vec![
+                routed_message(0, Bytes::from("invalid-route-q")),
+                routed_message(1, Bytes::from("elsewhere")),
+            ])
+            .await
+            .unwrap();
+
+        assert_eq!(responses.len(), 2);
+        for response in responses {
+            match response.status {
+                ResponseStatusFromSink::Success => assert!(response.id.ends_with("-0")),
+                ResponseStatusFromSink::Failed(reason) => {
+                    assert!(response.id.ends_with("-1"));
+                    assert!(reason.contains("is not listed in queueNames"), "{reason}");
+                }
+                _ => panic!("unexpected status"),
+            }
+        }
+        assert_eq!(publish_counts("invalid-route-q"), (1, 0));
+    }
+
+    #[tokio::test]
+    async fn test_sink_request_error_counts_routable_messages() {
+        let send_rule = mock!(aws_sdk_sqs::Client::send_message_batch).then_error(|| {
+            SendMessageBatchError::unhandled(std::io::Error::other("request failed"))
+        });
+        let mut sink = routed_sink(vec!["request-error-q"], send_rule).await;
+
+        let result = sink
+            .sink(vec![
+                routed_message(0, Bytes::from("request-error-q")),
+                routed_message(1, Bytes::from("elsewhere")),
+            ])
+            .await;
+
+        assert!(result.is_err());
+        assert_eq!(publish_counts("request-error-q"), (0, 1));
+    }
 }
 
 #[cfg(feature = "sqs-tests")]
@@ -320,7 +536,7 @@ pub mod tests {
     use numaflow::source;
     use numaflow::source::{Message, Offset, SourceReadRequest};
     use numaflow_pb::clients::source::source_client::SourceClient;
-    use numaflow_sqs::sink::{SQS_DEFAULT_REGION, SqsSinkBuilder, SqsSinkConfig};
+    use numaflow_sqs::sink::{SQS_DEFAULT_REGION, SqsSinkBuilder, SqsSinkConfig, SqsSinkQueues};
     use tempfile::TempDir;
     use tokio::sync::mpsc::Sender;
     use tokio::sync::oneshot;
@@ -520,7 +736,7 @@ pub mod tests {
 
         let sqs_sink = SqsSinkBuilder::new(SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "12345678912",
             assume_role_config: None,
         })

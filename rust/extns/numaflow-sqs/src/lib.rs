@@ -23,6 +23,8 @@ pub mod source;
 pub const SQS_METADATA_KEY: &str = "sqs";
 /// Key under sys_metadata["sqs"] for the source queue this message was read from.
 pub const SQS_SYS_QUEUE_NAME_KEY: &str = "queue_name";
+/// Key under user_metadata["sqs"] selecting the sink's destination queue.
+pub const SQS_SINK_QUEUE_NAMES_KEY: &str = "queue_names";
 
 // SQS message header parameter keys
 /// Header key for message delay in seconds (0-900 seconds)
@@ -161,6 +163,32 @@ pub async fn create_sqs_client(config: SqsConfig) -> Result<Client, Error> {
 
     let shared_config = config_builder.load().await;
     Ok(Client::new(&shared_config))
+}
+
+/// Resolves the URL of a queue owned by the given account.
+pub(crate) async fn resolve_queue_url(
+    client: &Client,
+    queue_name: &str,
+    queue_owner_aws_account_id: &str,
+) -> Result<String, Error> {
+    let output = client
+        .get_queue_url()
+        .queue_name(queue_name)
+        .queue_owner_aws_account_id(queue_owner_aws_account_id)
+        .send()
+        .await
+        .map_err(|err| {
+            Error::Sqs(format!(
+                "failed to resolve SQS queue {queue_name:?}: {}",
+                extract_aws_error(&err)
+            ))
+        })?;
+
+    output.queue_url.ok_or_else(|| {
+        Error::Other(format!(
+            "SQS queue {queue_name:?} did not return a queue URL"
+        ))
+    })
 }
 
 /// Creates a credential provider based on the assume role configuration

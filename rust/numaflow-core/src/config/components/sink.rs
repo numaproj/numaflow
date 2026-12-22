@@ -12,19 +12,19 @@ const DEFAULT_SINK_MAX_RETRY_INTERVAL_IN_MS: u32 = u32::MAX;
 const DEFAULT_SINK_RETRY_FACTOR: f64 = 1.0;
 const DEFAULT_SINK_RETRY_JITTER: f64 = 0.0;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 
 use numaflow_kafka::sink::KafkaSinkConfig;
 use numaflow_models::models::{KafkaSink, PulsarSink, RetryStrategy, Sink, SqsSink};
 use numaflow_pulsar::PulsarAuth;
 use numaflow_pulsar::sink::Config as PulsarSinkConfig;
-use numaflow_sqs::sink::SqsSinkConfig;
+use numaflow_sqs::sink::{SqsSinkConfig, SqsSinkQueues};
 
 use crate::Result;
 use crate::error::Error;
 
-use super::parse_kafka_auth_config;
+use super::{parse_kafka_auth_config, parse_sqs_queue_list};
 
 #[derive(Debug, Clone)]
 pub(crate) struct SinkConfig {
@@ -173,8 +173,58 @@ impl TryFrom<Box<SqsSink>> for SinkType {
             policy_arns: ar.policy_arns,
         });
 
+        if value.aws_region.is_empty() {
+            return Err(Error::Config(
+                "awsRegion must be specified for SQS sink".to_string(),
+            ));
+        }
+        if value.queue_owner_aws_account_id.len() != 12
+            || !value
+                .queue_owner_aws_account_id
+                .bytes()
+                .all(|byte| byte.is_ascii_digit())
+        {
+            return Err(Error::Config(
+                "queueOwnerAWSAccountID must be a valid 12-digit AWS account ID for SQS sink"
+                    .to_string(),
+            ));
+        }
+
+        let queues = match (value.queue_name, value.queue_names) {
+            (Some(_), Some(queue_names)) if !queue_names.is_empty() => {
+                return Err(Error::Config(
+                    "'queueNames' is mutually exclusive with 'queueName' for SQS sink".to_string(),
+                ));
+            }
+            (Some(queue_name), _) if !queue_name.is_empty() => {
+                SqsSinkQueues::Fixed(Box::leak(queue_name.into_boxed_str()))
+            }
+            (None, Some(queue_names)) if !queue_names.is_empty() => {
+                let queue_names = parse_sqs_queue_list("queueNames", queue_names)?;
+                let mut seen = HashSet::with_capacity(queue_names.len());
+                for queue_name in &queue_names {
+                    if !seen.insert(queue_name.as_str()) {
+                        return Err(Error::Config(format!(
+                            "duplicate queue name in 'queueNames' for SQS sink: {queue_name}"
+                        )));
+                    }
+                }
+                SqsSinkQueues::Routed(
+                    queue_names
+                        .into_iter()
+                        .map(|name| &*Box::leak(name.into_boxed_str()))
+                        .collect(),
+                )
+            }
+            _ => {
+                return Err(Error::Config(
+                    "either 'queueName' or 'queueNames' must be specified for SQS sink".to_string(),
+                ));
+            }
+        };
+
         let sqs_sink_config = SqsSinkConfig {
-            queue_name: Box::leak(value.queue_name.into_boxed_str()),
+            queues,
             region: Box::leak(value.aws_region.into_boxed_str()),
             queue_owner_aws_account_id: Box::leak(
                 value.queue_owner_aws_account_id.into_boxed_str(),
@@ -510,7 +560,7 @@ mod tests {
     #[test]
     fn test_sink_config_sqs() {
         let sqs_config = SqsSinkConfig {
-            queue_name: "test-queue",
+            queues: SqsSinkQueues::Fixed("test-queue"),
             region: "us-west-2",
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
@@ -526,22 +576,122 @@ mod tests {
         }
     }
 
+    fn sqs_sink(queue_name: Option<&str>, queue_names: Option<&str>) -> SqsSink {
+        let mut sink = SqsSink::new("us-west-2".to_string(), "123456789012".to_string());
+        sink.queue_name = queue_name.map(str::to_string);
+        sink.queue_names = queue_names.map(str::to_string);
+        sink
+    }
+
+    fn sqs_sink_queues(sink: SqsSink) -> SqsSinkQueues {
+        match SinkType::try_from(Box::new(sink)) {
+            Ok(SinkType::Sqs(config)) => config.queues,
+            other => panic!("Expected SinkType::Sqs, got {other:?}"),
+        }
+    }
+
+    fn sqs_sink_error(sink: SqsSink) -> String {
+        SinkType::try_from(Box::new(sink))
+            .expect_err("conversion should fail")
+            .to_string()
+    }
+
+    #[test]
+    fn test_sqs_sink_queue_names_are_split_and_trimmed() {
+        assert_eq!(
+            sqs_sink_queues(sqs_sink(None, Some(" a , b "))),
+            SqsSinkQueues::Routed(vec!["a", "b"])
+        );
+    }
+
+    #[test]
+    fn test_sqs_sink_queue_name_is_fixed() {
+        assert_eq!(
+            sqs_sink_queues(sqs_sink(Some("q"), None)),
+            SqsSinkQueues::Fixed("q")
+        );
+        // An empty queueNames counts as unset, as in the source.
+        assert_eq!(
+            sqs_sink_queues(sqs_sink(Some("q"), Some(""))),
+            SqsSinkQueues::Fixed("q")
+        );
+    }
+
+    #[test]
+    fn test_sqs_sink_queue_selectors_are_mutually_exclusive() {
+        for queue_name in ["q", ""] {
+            let err = sqs_sink_error(sqs_sink(Some(queue_name), Some("a,b")));
+            assert!(
+                err.contains("'queueNames' is mutually exclusive with 'queueName' for SQS sink"),
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sqs_sink_queue_selector_is_required() {
+        for sink in [
+            sqs_sink(None, None),
+            sqs_sink(Some(""), None),
+            sqs_sink(None, Some("")),
+        ] {
+            let err = sqs_sink_error(sink);
+            assert!(
+                err.contains("either 'queueName' or 'queueNames' must be specified for SQS sink"),
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_sqs_sink_empty_queue_name_entry_is_rejected() {
+        let err = sqs_sink_error(sqs_sink(None, Some("a,,b")));
+        assert!(
+            err.contains("queueNames contains empty queue name at position 1"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_sqs_sink_duplicate_queue_name_is_rejected() {
+        let err = sqs_sink_error(sqs_sink(None, Some("a,a")));
+        assert!(
+            err.contains("duplicate queue name in 'queueNames' for SQS sink: a"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_sqs_sink_region_and_account_are_validated() {
+        let mut sink = sqs_sink(Some("q"), None);
+        sink.aws_region = String::new();
+        let err = sqs_sink_error(sink);
+        assert!(
+            err.contains("awsRegion must be specified for SQS sink"),
+            "{err}"
+        );
+
+        let mut sink = sqs_sink(Some("q"), None);
+        sink.queue_owner_aws_account_id = "123".to_string();
+        let err = sqs_sink_error(sink);
+        assert!(
+            err.contains(
+                "queueOwnerAWSAccountID must be a valid 12-digit AWS account ID for SQS sink"
+            ),
+            "{err}"
+        );
+    }
+
     #[test]
     fn test_sqs_sink_type_conversion() {
-        use numaflow_models::models::SqsSink;
-
         // Test case: Valid configuration
-        let valid_sqs_sink = Box::new(SqsSink::new(
-            "us-west-2".to_string(),
-            "test-queue".to_string(),
-            "123456789012".to_string(),
-        ));
+        let valid_sqs_sink = Box::new(sqs_sink(Some("test-queue"), None));
 
         let result = SinkType::try_from(valid_sqs_sink);
         assert!(result.is_ok());
         if let Ok(SinkType::Sqs(config)) = result {
             assert_eq!(config.region, "us-west-2");
-            assert_eq!(config.queue_name, "test-queue");
+            assert_eq!(config.queues, SqsSinkQueues::Fixed("test-queue"));
             assert_eq!(config.queue_owner_aws_account_id, "123456789012");
         } else {
             panic!("Expected SinkType::Sqs");
@@ -550,7 +700,7 @@ mod tests {
 
     #[test]
     fn test_sqs_fallback_sink_type() {
-        use numaflow_models::models::{AbstractSink, Sink, SqsSink};
+        use numaflow_models::models::{AbstractSink, Sink};
 
         // Test case 1: Valid SQS fallback configuration
         let sink = Sink {
@@ -562,11 +712,7 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                sqs: Some(Box::new(SqsSink::new(
-                    "us-west-2".to_string(),
-                    "fallback-queue".to_string(),
-                    "123456789012".to_string(),
-                ))),
+                sqs: Some(Box::new(sqs_sink(Some("fallback-queue"), None))),
                 kafka: None,
                 pulsar: None,
             })),
@@ -574,11 +720,7 @@ mod tests {
                 udsink: None,
                 log: None,
                 blackhole: None,
-                sqs: Some(Box::new(SqsSink::new(
-                    "us-west-2".to_string(),
-                    "fallback-queue".to_string(),
-                    "123456789012".to_string(),
-                ))),
+                sqs: Some(Box::new(sqs_sink(Some("fallback-queue"), None))),
                 kafka: None,
                 pulsar: None,
             })),
@@ -592,7 +734,7 @@ mod tests {
         match result {
             Ok(SinkType::Sqs(config)) => {
                 assert_eq!(config.region, "us-west-2");
-                assert_eq!(config.queue_name, "fallback-queue");
+                assert_eq!(config.queues, SqsSinkQueues::Fixed("fallback-queue"));
                 assert_eq!(config.queue_owner_aws_account_id, "123456789012");
             }
             _ => panic!("Expected SinkType::Sqs for fallback sink"),
@@ -603,7 +745,7 @@ mod tests {
         match result {
             Ok(SinkType::Sqs(config)) => {
                 assert_eq!(config.region, "us-west-2");
-                assert_eq!(config.queue_name, "fallback-queue");
+                assert_eq!(config.queues, SqsSinkQueues::Fixed("fallback-queue"));
                 assert_eq!(config.queue_owner_aws_account_id, "123456789012");
             }
             _ => panic!("Expected SinkType::Sqs for on success sink"),

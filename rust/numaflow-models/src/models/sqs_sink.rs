@@ -23,24 +23,24 @@ pub struct SqsSink {
     /// AWSRegion is the AWS Region where the SQS queue is located
     #[serde(rename = "awsRegion")]
     pub aws_region: String,
-    /// QueueName is the name of the SQS queue
-    #[serde(rename = "queueName")]
-    pub queue_name: String,
+    /// QueueName is the name of the SQS queue. Mutually exclusive with queueNames.
+    #[serde(rename = "queueName", skip_serializing_if = "Option::is_none")]
+    pub queue_name: Option<String>,
+    /// QueueNames is an ordered, comma-separated allowlist of destination queues. A message selects one via user metadata sqs/queue_names; absent selects the first. All queues must live in awsRegion and queueOwnerAWSAccountID. Mutually exclusive with queueName.
+    #[serde(rename = "queueNames", skip_serializing_if = "Option::is_none")]
+    pub queue_names: Option<String>,
     /// QueueOwnerAWSAccountID is the queue owner aws account id
     #[serde(rename = "queueOwnerAWSAccountID")]
     pub queue_owner_aws_account_id: String,
 }
 
 impl SqsSink {
-    pub fn new(
-        aws_region: String,
-        queue_name: String,
-        queue_owner_aws_account_id: String,
-    ) -> SqsSink {
+    pub fn new(aws_region: String, queue_owner_aws_account_id: String) -> SqsSink {
         SqsSink {
             assume_role: None,
             aws_region,
-            queue_name,
+            queue_name: None,
+            queue_names: None,
             queue_owner_aws_account_id,
         }
     }

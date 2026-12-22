@@ -1174,10 +1174,14 @@ func Test_validateHTTPSource(t *testing.T) {
 // TestValidateSink tests the validateSink function with different sink configurations.
 func TestValidateSink(t *testing.T) {
 	onFailFallback := dfv1.OnFailureFallback
+	sqsSink := func(queueName, queueNames string) *dfv1.SqsSink {
+		return &dfv1.SqsSink{AWSRegion: "us-east-1", QueueName: queueName, QueueNames: queueNames, QueueOwnerAWSAccountID: "111111111111"}
+	}
 	tests := []struct {
 		name          string
 		sink          dfv1.Sink
 		expectedError bool
+		errContains   string
 	}{
 		{
 			name: "Valid configuration without needing fallback",
@@ -1213,6 +1217,67 @@ func TestValidateSink(t *testing.T) {
 			},
 			expectedError: true,
 		},
+		{
+			name: "SQS queueNames primary with queueName fallback",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{Sqs: sqsSink("", "a,b")},
+				Fallback:     &dfv1.AbstractSink{Sqs: sqsSink("c", "")},
+			},
+		},
+		{
+			name: "SQS queueNames primary with queueNames fallback",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{Sqs: sqsSink("", "a,b")},
+				Fallback:     &dfv1.AbstractSink{Sqs: sqsSink("", "c,d")},
+			},
+			expectedError: true,
+			errContains:   "fallback SQS sink must use 'queueName' when the primary SQS sink uses 'queueNames'",
+		},
+		{
+			name: "SQS queueNames primary with queueNames onSuccess",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{Sqs: sqsSink("", "a,b")},
+				OnSuccess:    &dfv1.AbstractSink{Sqs: sqsSink("", "c,d")},
+			},
+			expectedError: true,
+			errContains:   "onSuccess SQS sink must use 'queueName' when the primary SQS sink uses 'queueNames'",
+		},
+		{
+			name: "SQS queueName primary with queueNames fallback",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{Sqs: sqsSink("a", "")},
+				Fallback:     &dfv1.AbstractSink{Sqs: sqsSink("", "c,d")},
+			},
+		},
+		{
+			name: "UDSink primary with queueNames onSuccess",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{UDSink: &dfv1.UDSink{}},
+				OnSuccess:    &dfv1.AbstractSink{Sqs: sqsSink("", "c,d")},
+			},
+		},
+		{
+			name: "UDSink primary with SQS fallback missing queue fields",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{UDSink: &dfv1.UDSink{}},
+				Fallback:     &dfv1.AbstractSink{Sqs: sqsSink("", "")},
+			},
+			expectedError: true,
+			errContains:   "invalid fallback SQS sink: either 'queueName' or 'queueNames' must be specified",
+		},
+		{
+			name: "UDSink primary with SQS onSuccess bad account",
+			sink: dfv1.Sink{
+				AbstractSink: dfv1.AbstractSink{UDSink: &dfv1.UDSink{}},
+				OnSuccess: &dfv1.AbstractSink{Sqs: &dfv1.SqsSink{
+					AWSRegion:              "us-east-1",
+					QueueName:              "a",
+					QueueOwnerAWSAccountID: "123",
+				}},
+			},
+			expectedError: true,
+			errContains:   "invalid onSuccess SQS sink: queueOwnerAWSAccountID must be a valid 12-digit AWS account ID",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1222,6 +1287,9 @@ func TestValidateSink(t *testing.T) {
 			// Check if an error was expected or not
 			if (err != nil) != tt.expectedError {
 				t.Errorf("%s: validateSink() error = %v, wantErr %v", tt.name, err, tt.expectedError)
+			}
+			if tt.errContains != "" {
+				assert.ErrorContains(t, err, tt.errContains)
 			}
 		})
 	}
@@ -2214,6 +2282,103 @@ func TestValidateEdgePartitions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := validateEdgePartitions(tt.pl)
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func Test_validateSQSSink(t *testing.T) {
+	tests := []struct {
+		name    string
+		sqs     dfv1.SqsSink
+		wantErr string
+	}{
+		{
+			name: "valid queueName",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueName:              "orders-out",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+		},
+		{
+			name: "valid queueNames",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueNames:             "orders-out,refunds-out",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+		},
+		{
+			name: "valid queueNames with whitespace",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueNames:             " orders-out , refunds-out ",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+		},
+		{
+			name: "both queueName and queueNames",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueName:              "orders-out",
+				QueueNames:             "refunds-out",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+			wantErr: "'queueNames' is mutually exclusive with 'queueName'",
+		},
+		{
+			name: "neither queueName nor queueNames",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+			wantErr: "either 'queueName' or 'queueNames' must be specified",
+		},
+		{
+			name: "empty queueNames entry",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueNames:             "orders-out,,refunds-out",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+			wantErr: "queueNames contains empty queue name at position 1",
+		},
+		{
+			name: "duplicate queueNames entry",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueNames:             "orders-out,orders-out",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+			wantErr: `duplicate queue name in 'queueNames': "orders-out"`,
+		},
+		{
+			name: "queueNames with bad account",
+			sqs: dfv1.SqsSink{
+				AWSRegion:              "us-east-1",
+				QueueNames:             "a,b",
+				QueueOwnerAWSAccountID: "123",
+			},
+			wantErr: "invalid queueNames[0]: queueOwnerAWSAccountID must be a valid 12-digit AWS account ID",
+		},
+		{
+			name: "missing region",
+			sqs: dfv1.SqsSink{
+				QueueName:              "orders-out",
+				QueueOwnerAWSAccountID: "111111111111",
+			},
+			wantErr: "awsRegion is required",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateSQSSink(tt.sqs)
 			if tt.wantErr == "" {
 				assert.NoError(t, err)
 			} else {
