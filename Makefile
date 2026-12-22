@@ -372,12 +372,19 @@ docs: /usr/local/bin/mkdocs docs-linkcheck
 docs-serve: docs
 	$(PYTHON) -m mkdocs serve
 
-# Build the docs of every release into the local gh-pages branch and preview them.
+# Dedicated venv so mike and mkdocs are on PATH without a global install.
+DOCS_VENV := $(CURDIR)/dist/docs-venv
+DOCS_PKGS := mkdocs==1.6.1 mkdocs_material==9.7.6 mkdocs-embed-external-markdown==3.0.2 mike==2.2.0
+
+$(DOCS_VENV)/bin/python:
+	$(PYTHON) -m venv $(DOCS_VENV)
+
+# Build the docs of every minor release into the local gh-pages branch and preview them.
 .PHONY: docs-versions-serve
-docs-versions-serve:
-	$(PYTHON) -m pip install mkdocs==1.6.1 mkdocs_material==9.7.6 mkdocs-embed-external-markdown==3.0.2 mike==2.2.0
-	bash hack/docs/publish-versions.sh
-	mike serve --branch gh-pages
+docs-versions-serve: $(DOCS_VENV)/bin/python
+	$(DOCS_VENV)/bin/pip install -q $(DOCS_PKGS)
+	PATH="$(DOCS_VENV)/bin:$$PATH" bash hack/docs/publish-versions.sh
+	$(DOCS_VENV)/bin/mike serve --branch gh-pages
 
 .PHONY: docs-linkcheck
 docs-linkcheck: /usr/local/bin/lychee
