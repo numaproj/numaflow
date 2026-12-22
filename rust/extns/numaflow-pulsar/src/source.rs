@@ -5,6 +5,7 @@ use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use pulsar::Authentication;
 use pulsar::{Consumer, ConsumerOptions, Pulsar, SubType, TokioExecutor, proto::MessageIdData};
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio::{
     sync::{mpsc, oneshot},
@@ -316,6 +317,10 @@ fn subscription_abandoned(e: &pulsar::Error) -> bool {
 /// every 100 ms, so without it each retry would look the topic up on the broker again.
 const REBUILD_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
+/// How long reads and acks wait for a consumer rebuild before going on without it. The rebuild
+/// keeps running, since the client retries a subscribe the broker is not ready for without limit.
+const REBUILD_WAIT: Duration = Duration::from_secs(1);
+
 /// Spaces out consumer rebuilds while they keep failing.
 #[derive(Default)]
 struct RebuildBackoff {
@@ -337,11 +342,20 @@ impl RebuildBackoff {
     }
 }
 
+type PulsarConsumer = Consumer<Vec<u8>, TokioExecutor>;
+
 struct ConsumerReaderActor {
     // Kept to build a new consumer when the current one stops.
     pulsar: Pulsar<TokioExecutor>,
     config: PulsarSourceConfig,
     consumer: Consumer<Vec<u8>, TokioExecutor>,
+    /// Number of topics (one per partition) the consumer subscribed to when it was built.
+    partitions: usize,
+    /// Set from the moment a consumer is found to have stopped until it has been replaced.
+    needs_rebuild: bool,
+    /// The replacement being built. It is never cancelled: dropping a connection attempt part
+    /// way leaves the client waiting on it for good.
+    building: Option<JoinHandle<Result<PulsarConsumer>>>,
     handler_rx: mpsc::Receiver<ConsumerActorMessage>,
     pending: PendingMessages,
     rebuild: RebuildBackoff,
@@ -408,7 +422,10 @@ impl ConsumerReaderActor {
                 pulsar,
                 max_unack: config.max_unack,
                 config,
+                partitions: consumer.topics().len(),
                 consumer,
+                needs_rebuild: false,
+                building: None,
                 handler_rx,
                 pending: PendingMessages::default(),
                 rebuild: RebuildBackoff::default(),
@@ -448,18 +465,33 @@ impl ConsumerReaderActor {
     /// acks forever and never read again. The broker redelivers the old consumer's unacked
     /// messages to the new one, so they are marked stale.
     async fn replace_consumer(&mut self) -> Result<()> {
-        if !self.rebuild.ready(Instant::now()) {
+        self.needs_rebuild = true;
+        if self.building.is_none() && !self.rebuild.ready(Instant::now()) {
             return Err(Error::Other(
                 "Pulsar consumer stopped, waiting to create a new one".to_string(),
             ));
         }
-        warn!(
-            pending = self.pending.len(),
-            "Pulsar consumer stopped, creating a new one; its unacked messages will be redelivered"
-        );
-        match Self::build_consumer(&self.pulsar, &self.config).await {
+        let building = self.building.get_or_insert_with(|| {
+            warn!(
+                pending = self.pending.len(),
+                "Pulsar consumer stopped, creating a new one; its unacked messages will be redelivered"
+            );
+            let (pulsar, config) = (self.pulsar.clone(), self.config.clone());
+            tokio::spawn(async move { Self::build_consumer(&pulsar, &config).await })
+        });
+        let Ok(joined) = time::timeout(REBUILD_WAIT, building).await else {
+            return Err(Error::Other(
+                "Still creating a new Pulsar consumer".to_string(),
+            ));
+        };
+        self.building = None;
+        let built = joined
+            .unwrap_or_else(|e| Err(Error::Other(format!("Creating a Pulsar consumer: {e}"))));
+        match built {
             Ok(consumer) => {
+                self.partitions = consumer.topics().len();
                 self.consumer = consumer;
+                self.needs_rebuild = false;
                 self.pending.retire_all();
                 self.rebuild.succeeded();
                 Ok(())
@@ -468,6 +500,33 @@ impl ConsumerReaderActor {
                 self.rebuild.failed(Instant::now());
                 Err(e)
             }
+        }
+    }
+
+    /// Replaces a consumer that is still waiting for a replacement, or has lost partitions.
+    ///
+    /// A stopped consumer reports it only once, so a failed replacement has to be retried from
+    /// here. On a partitioned topic the client drops a partition whose stream ends or fails
+    /// without passing that on, and reading goes on from the others if replacing fails.
+    async fn restore_consumer(&mut self) -> Result<()> {
+        let remaining = self.consumer.topics().len();
+        let lost_partitions = remaining < self.partitions;
+        if !(self.needs_rebuild || lost_partitions)
+            || (self.building.is_none() && !self.rebuild.ready(Instant::now()))
+        {
+            return Ok(());
+        }
+        match self.replace_consumer().await {
+            Err(e) if lost_partitions && remaining > 0 => {
+                warn!(
+                    ?e,
+                    remaining,
+                    expected = self.partitions,
+                    "Reading from the remaining Pulsar partitions"
+                );
+                Ok(())
+            }
+            result => result,
         }
     }
 
@@ -527,6 +586,10 @@ impl ConsumerReaderActor {
     ) -> Option<Result<Vec<PulsarMessage>>> {
         if self.cancel_token.is_cancelled() {
             return None;
+        }
+
+        if let Err(e) = self.restore_consumer().await {
+            return Some(Err(e));
         }
 
         if self.pending.len() >= self.max_unack {
