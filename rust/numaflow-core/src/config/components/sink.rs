@@ -19,7 +19,7 @@ use numaflow_kafka::sink::KafkaSinkConfig;
 use numaflow_models::models::{KafkaSink, PulsarSink, RetryStrategy, Sink, SqsSink};
 use numaflow_pulsar::PulsarAuth;
 use numaflow_pulsar::sink::Config as PulsarSinkConfig;
-use numaflow_sqs::sink::SqsSinkConfig;
+use numaflow_sqs::sink::{SqsSinkConfig, SqsSinkQueues};
 
 use crate::Result;
 use crate::error::Error;
@@ -174,7 +174,7 @@ impl TryFrom<Box<SqsSink>> for SinkType {
         });
 
         let sqs_sink_config = SqsSinkConfig {
-            queue_name: Box::leak(value.queue_name.into_boxed_str()),
+            queues: SqsSinkQueues::Fixed(Box::leak(value.queue_name.into_boxed_str())),
             region: Box::leak(value.aws_region.into_boxed_str()),
             queue_owner_aws_account_id: Box::leak(
                 value.queue_owner_aws_account_id.into_boxed_str(),
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn test_sink_config_sqs() {
         let sqs_config = SqsSinkConfig {
-            queue_name: "test-queue",
+            queues: SqsSinkQueues::Fixed("test-queue"),
             region: "us-west-2",
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
@@ -541,7 +541,7 @@ mod tests {
         assert!(result.is_ok());
         if let Ok(SinkType::Sqs(config)) = result {
             assert_eq!(config.region, "us-west-2");
-            assert_eq!(config.queue_name, "test-queue");
+            assert_eq!(config.queues, SqsSinkQueues::Fixed("test-queue"));
             assert_eq!(config.queue_owner_aws_account_id, "123456789012");
         } else {
             panic!("Expected SinkType::Sqs");
@@ -592,7 +592,7 @@ mod tests {
         match result {
             Ok(SinkType::Sqs(config)) => {
                 assert_eq!(config.region, "us-west-2");
-                assert_eq!(config.queue_name, "fallback-queue");
+                assert_eq!(config.queues, SqsSinkQueues::Fixed("fallback-queue"));
                 assert_eq!(config.queue_owner_aws_account_id, "123456789012");
             }
             _ => panic!("Expected SinkType::Sqs for fallback sink"),
@@ -603,7 +603,7 @@ mod tests {
         match result {
             Ok(SinkType::Sqs(config)) => {
                 assert_eq!(config.region, "us-west-2");
-                assert_eq!(config.queue_name, "fallback-queue");
+                assert_eq!(config.queues, SqsSinkQueues::Fixed("fallback-queue"));
                 assert_eq!(config.queue_owner_aws_account_id, "123456789012");
             }
             _ => panic!("Expected SinkType::Sqs for on success sink"),

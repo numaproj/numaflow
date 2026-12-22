@@ -39,6 +39,7 @@ impl TryFrom<Message> for SqsSinkMessage {
             id,
             message_body: msg.value,
             headers,
+            destination: None,
         })
     }
 }
@@ -63,7 +64,8 @@ impl From<numaflow_sqs::SqsSinkError> for Error {
 impl Sink for SqsSink {
     async fn sink(&mut self, messages: Vec<Message>) -> error::Result<Vec<ResponseFromSink>> {
         let mut result = Vec::with_capacity(messages.len());
-        let labels = vec![("queue_name".to_string(), self.queue_name.to_string())];
+        let queue_name = self.queue_names().first().copied().unwrap_or_default();
+        let labels = vec![("queue_name".to_string(), queue_name.to_string())];
 
         let sqs_messages: Vec<SqsSinkMessage> = messages
             .iter()
@@ -94,7 +96,7 @@ impl Sink for SqsSink {
         let mut success_count = 0u64;
         let mut failure_count = 0u64;
 
-        for sqs_response in sqs_sink_result?.iter() {
+        for sqs_response in sqs_sink_result?.responses.iter() {
             match &sqs_response.status {
                 Ok(_) => {
                     result.push(ResponseFromSink {
@@ -320,7 +322,7 @@ pub mod tests {
     use numaflow::source;
     use numaflow::source::{Message, Offset, SourceReadRequest};
     use numaflow_pb::clients::source::source_client::SourceClient;
-    use numaflow_sqs::sink::{SQS_DEFAULT_REGION, SqsSinkBuilder, SqsSinkConfig};
+    use numaflow_sqs::sink::{SQS_DEFAULT_REGION, SqsSinkBuilder, SqsSinkConfig, SqsSinkQueues};
     use tempfile::TempDir;
     use tokio::sync::mpsc::Sender;
     use tokio::sync::oneshot;
@@ -520,7 +522,7 @@ pub mod tests {
 
         let sqs_sink = SqsSinkBuilder::new(SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "12345678912",
             assume_role_config: None,
         })
