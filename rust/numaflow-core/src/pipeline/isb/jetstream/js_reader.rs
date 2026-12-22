@@ -629,6 +629,10 @@ mod tests {
         assert_eq!(ISBReader::ack_floor(&js_reader).await.unwrap(), Some(3));
 
         context.delete_stream(stream.name).await.unwrap();
+        assert!(
+            ISBReader::ack_floor(&js_reader).await.is_err(),
+            "the consumer does not exist anymore"
+        );
     }
 
     #[cfg(feature = "nats-tests")]
