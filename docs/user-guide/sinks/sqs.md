@@ -116,6 +116,8 @@ User-defined functions can set SQS headers by writing to the `sqs` metadata name
     
     import (
         "context"
+        "crypto/sha256"
+        "encoding/hex"
         "log"
     
         "github.com/numaproj/numaflow-go/pkg/mapper"
@@ -126,19 +128,19 @@ User-defined functions can set SQS headers by writing to the `sqs` metadata name
         payload := d.Value()
         
         // Set SQS-specific metadata
-        return mapper.MessagesBuilder().
-            Append(
-                mapper.NewMessage(payload).
-                    WithKeys(keys).
-                    WithMetadata(map[string]map[string]string{
-                        "sqs": {
-                            "MessageGroupId":        "order-processing",
-                            "MessageDeduplicationId": "dedup-" + string(d.ID()),
-                            "DelaySeconds":          "10",
-                        },
-                    }),
-            ).
-            Build()
+        metadata := mapper.NewUserMetadata()
+        metadata.AddKV("sqs", "MessageGroupId", []byte("order-processing"))
+        // Hash the payload so a redelivered message keeps the same ID
+        hash := sha256.Sum256(payload)
+        metadata.AddKV("sqs", "MessageDeduplicationId", []byte(hex.EncodeToString(hash[:])))
+        // Standard queues only, as FIFO queues reject it:
+        // metadata.AddKV("sqs", "DelaySeconds", []byte("10"))
+    
+        return mapper.MessagesBuilder().Append(
+            mapper.NewMessage(payload).
+                WithKeys(keys).
+                WithUserMetadata(metadata),
+        )
     }
     
     func main() {
