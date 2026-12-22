@@ -132,6 +132,15 @@ impl BufferState {
             .count()
     }
 
+    /// Highest sequence up to which every message has been acked.
+    pub(crate) fn ack_floor(&self) -> i64 {
+        self.slots
+            .iter()
+            .find(|s| s.state != MessageState::Acked)
+            .map_or(self.next_sequence, |s| s.sequence)
+            - 1
+    }
+
     /// Reclaim acked slots from the front of the buffer.
     pub(crate) fn reclaim_acked(&mut self) {
         while let Some(front) = self.slots.front() {
@@ -265,6 +274,30 @@ mod tests {
 
         assert_eq!(state.pending_count(), 2);
         assert_eq!(state.in_flight_count(), 2);
+    }
+
+    #[test]
+    fn test_ack_floor() {
+        let mut state = BufferState::new(10, 0.8);
+        assert_eq!(state.ack_floor(), 0);
+
+        state
+            .slots
+            .push_back(create_test_slot(1, MessageState::Acked));
+        state
+            .slots
+            .push_back(create_test_slot(2, MessageState::InFlight));
+        state
+            .slots
+            .push_back(create_test_slot(3, MessageState::Acked));
+        state.next_sequence = 4;
+        // 3 is acked, but 2 can still be redelivered
+        assert_eq!(state.ack_floor(), 1);
+
+        state.slots[1].state = MessageState::Acked;
+        assert_eq!(state.ack_floor(), 3);
+        state.reclaim_acked();
+        assert_eq!(state.ack_floor(), 3);
     }
 
     #[test]

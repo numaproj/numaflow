@@ -378,6 +378,15 @@ impl ISBWatermarkHandle {
             .collect()
     }
 
+    /// Drops the timeline entries that are not needed to fetch the watermark of the offsets above
+    /// `ack_floor`. Every offset of the stream up to `ack_floor` must have been acked.
+    pub(crate) async fn prune_timelines(&self, stream: &Stream, ack_floor: i64) {
+        let state = self.state.lock().await;
+        state
+            .fetcher
+            .prune_timelines(stream.from_vertex, stream.partition, ack_floor);
+    }
+
     /// publish_watermark publishes the watermark for the given stream and offset.
     pub(crate) async fn publish_watermark(&self, stream: Stream, offset: Offset) {
         let Offset::Int(offset) = offset else {
