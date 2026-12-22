@@ -1,6 +1,6 @@
 # SQS Sink
 
-A `SQS` sink is used to forward messages to an AWS SQS queue.
+A `SQS` sink is used to forward messages to one or more AWS SQS queues.
 
 ## Configuration
 
@@ -10,15 +10,16 @@ spec:
     - name: sqs-output
       sink:
         sqs:
-          queueName: "your-queue-name"              # Required: Name of your SQS queue
+          queueName: "your-queue-name"              # Name of your SQS queue (or use queueNames)
           awsRegion: "us-west-2"                    # Required: AWS region
           queueOwnerAWSAccountID: "123456789012"    # Required: AWS account ID
           assumeRole:                               # Optional: For cross-account access
             roleArn: "arn:aws:iam::123456789012:role/CrossAccount-Role"
 ```
 
-This spec's `queueName` is the **destination**. Source origin (system metadata
-group `sqs`, key `queue_name`) does not change it. To branch on origin, use a
+Set exactly one of `queueName` (a single destination) or `queueNames` (see
+[Multiple Queues](#multiple-queues)). Source origin (system metadata
+group `sqs`, key `queue_name`) does not change the destination. To branch on origin, use a
 UDSink or tagged edges; see [Source Queue Origin](../sources/sqs.md#source-queue-origin).
 
 ## Authentication
@@ -189,6 +190,83 @@ User-defined functions can set SQS headers by writing to the `sqs` metadata name
         }
     }
     ```
+
+## Multiple Queues
+
+A SQS sink can write to several queues. List them in `queueNames` as an ordered,
+comma-separated allowlist. All of them must be in the configured `awsRegion` and
+`queueOwnerAWSAccountID`, and all are resolved at startup.
+
+```yaml
+sink:
+  sqs:
+    queueNames: "orders-out,refunds-out"
+    awsRegion: "us-west-2"
+    queueOwnerAWSAccountID: "123456789012"
+```
+
+Set exactly one of `queueName` or `queueNames`.
+
+Each message selects its queue with the user metadata key `queue_names` in group
+`sqs` (written `sqs/queue_names`). Headers and system metadata are not used for
+routing.
+
+| `sqs/queue_names` value | Result |
+|-------------------------|--------|
+| Absent | Sent to the first queue in `queueNames` |
+| A listed queue name (surrounding whitespace is trimmed, case-sensitive) | Sent to that queue |
+| Empty, not listed, a comma-separated list, or not valid UTF-8 | That message fails; it is never sent to the default queue |
+
+A message with a bad value fails again on every retry, which holds up the sink
+and eventually stops the vertex.
+
+Reordering `queueNames` changes the default queue. A sink configured with
+`queueName` ignores routing metadata.
+
+### Fan-out
+
+Each message goes to at most one queue. To send it to several, have a
+[source transformer](../sources/transformer/overview.md) or
+[map UDF](../user-defined-functions/map/map.md) emit one copy per queue, each with
+its own `sqs/queue_names` value:
+
+```go
+func handle(_ context.Context, keys []string, d mapper.Datum) mapper.Messages {
+    messages := mapper.MessagesBuilder()
+    for _, queue := range []string{"orders-out", "refunds-out"} {
+        messages = messages.Append(
+            mapper.NewMessage(d.Value()).
+                WithKeys(keys).
+                WithMetadata(map[string]map[string]string{
+                    "sqs": {
+                        "queue_names": queue,
+                    },
+                }),
+        )
+    }
+    return messages
+}
+```
+
+### Things to Watch For
+
+- **Shared key:** `sqs/queue_names` is pipeline-wide, so any multi-queue SQS sink
+  that receives the message reads it, and a sink whose list lacks the value fails
+  the message. Route messages to the intended sink with
+  [conditional forwarding](../reference/conditional-forwarding.md) (tags), or
+  change or clear the key upstream. The user metadata returned by a transformer
+  or map UDF replaces the incoming user metadata.
+- **Upstream attributes:** an [SQS source](../sources/sqs.md#custom-attributes)
+  turns string message attributes into `sqs` user metadata, so an incoming
+  attribute named `queue_names` acts as a routing value.
+- **FIFO and `DelaySeconds`:** FIFO queues reject a per-message `DelaySeconds`,
+  which fails that message.
+- **Fallback and onSuccess:** if the primary SQS sink uses `queueNames`, a
+  [fallback](./fallback.md) or [onSuccess](./on-success.md) SQS sink must use
+  `queueName`.
+- **Failures:** a failed send request (to any queue) stops the vertex. Other
+  queues or batches may already have accepted messages, so redelivery can
+  produce duplicates (at-least-once).
 
 ## Example Pipeline
 

@@ -1,0 +1,15 @@
+apiVersion: numaflow.numaproj.io/v1alpha1
+kind: MonoVertex
+metadata:
+  name: sqs-multi-queue-writer
+spec:
+  source:
+    http: {}
+  sink:
+    sqs:
+      # Ordered allowlist of destination queues (mutually exclusive with queueName).
+      # Messages go to the first queue unless a transformer or map UDF sets
+      # user metadata sqs/queue_names to another listed queue.
+      queueNames: "orders-out,refunds-out"
+      awsRegion: "us-west-2"
+      queueOwnerAWSAccountID: "123456789012"
