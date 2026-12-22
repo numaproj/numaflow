@@ -372,6 +372,13 @@ docs: /usr/local/bin/mkdocs docs-linkcheck
 docs-serve: docs
 	$(PYTHON) -m mkdocs serve
 
+# Build the docs of every release into the local gh-pages branch and preview them.
+.PHONY: docs-versions-serve
+docs-versions-serve:
+	$(PYTHON) -m pip install mkdocs==1.6.1 mkdocs_material==9.7.6 mkdocs-embed-external-markdown==3.0.2 mike==2.2.0
+	bash hack/docs/publish-versions.sh
+	mike serve --branch gh-pages
+
 .PHONY: docs-linkcheck
 docs-linkcheck: /usr/local/bin/lychee
 	lychee --insecure --accept '100..=399,403,429' --exclude-path=CHANGELOG.md --exclude-path=USERS.md --exclude-path=./docs/APIs.md --exclude "https://localhost:*" --exclude "http://localhost:*" --exclude "http://127.0.0.1*" --exclude "https://kubernetes.io/" --exclude "https://goreportcard.com/"  --exclude "https://classic.yarnpkg.com" *.md $(shell find ./docs -name '*.md') $(shell find ./examples -name '*.yaml')

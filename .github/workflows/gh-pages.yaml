@@ -7,6 +7,13 @@ on:
   pull_request:
     branches:
       - main
+  # Publishes the docs of releases tagged since the last run.
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.ref }}
 
 jobs:
   docs:
@@ -16,6 +23,8 @@ jobs:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # release tags and the gh-pages branch
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -27,9 +36,9 @@ jobs:
       - name: build
         run: make docs
       - name: deploy
-        uses: peaceiris/actions-gh-pages@v3
         if: github.repository == 'numaproj/numaflow' && github.ref == 'refs/heads/main'
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./site
-          cname: numaflow.numaproj.io
+        run: |
+          pip install mike==2.2.0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash hack/docs/publish-versions.sh --push
