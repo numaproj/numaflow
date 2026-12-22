@@ -217,8 +217,9 @@ routing.
 | A listed queue name (surrounding whitespace is trimmed, case-sensitive) | Sent to that queue |
 | Empty, not listed, a comma-separated list, or not valid UTF-8 | That message fails; it is never sent to the default queue |
 
-A message with a bad value fails again on every retry, which holds up the sink
-and eventually stops the vertex.
+In a primary SQS sink, a message with a bad value fails again on every retry, which
+holds up the sink and eventually stops the vertex. These failures appear in the logs,
+not in the per-queue `sqs_producer_*` metrics.
 
 Reordering `queueNames` changes the default queue. A sink configured with
 `queueName` ignores routing metadata.
@@ -234,14 +235,12 @@ its own `sqs/queue_names` value:
 func handle(_ context.Context, keys []string, d mapper.Datum) mapper.Messages {
     messages := mapper.MessagesBuilder()
     for _, queue := range []string{"orders-out", "refunds-out"} {
+        metadata := mapper.NewUserMetadata()
+        metadata.AddKV("sqs", "queue_names", []byte(queue))
         messages = messages.Append(
             mapper.NewMessage(d.Value()).
                 WithKeys(keys).
-                WithMetadata(map[string]map[string]string{
-                    "sqs": {
-                        "queue_names": queue,
-                    },
-                }),
+                WithUserMetadata(metadata),
         )
     }
     return messages

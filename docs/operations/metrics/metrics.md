@@ -202,7 +202,7 @@ These metrics are emitted when using SQS.
 |------------------------------------------|-------------|----------------------------|----------------------------------------------------------------|
 | `sqs_producer_publish_success_total`     | Counter     | `queue_name=<queue-name>`  | Total number of messages successfully published to SQS         |
 | `sqs_producer_publish_failure_total`     | Counter     | `queue_name=<queue-name>`  | Total number of messages that failed to publish to SQS         |
-| `sqs_producer_publish_latency`           | Histogram   | `queue_name=<queue-name>`  | Latency of SQS publish operations, in microseconds             |
+| `sqs_producer_publish_latency`           | Histogram   | `queue_name=<queue-name>`  | Latency of each SQS `SendMessageBatch` request, in microseconds |
 
 ## Controller Metrics
 
