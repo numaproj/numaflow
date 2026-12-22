@@ -31,6 +31,7 @@ pub(crate) trait DynISBReader: Send + Sync {
         nack_options: Option<NackOptions>,
     ) -> BoxFuture<'a, Result<()>>;
     fn pending<'a>(&'a self) -> BoxFuture<'a, Result<Option<usize>>>;
+    fn ack_floor<'a>(&'a self) -> BoxFuture<'a, Result<Option<i64>>>;
     fn name(&self) -> &'static str;
     fn mark_wip<'a>(&'a self, offset: &'a Offset) -> BoxFuture<'a, Result<()>>;
     fn wip_ack_interval(&self) -> Option<Duration>;
@@ -53,6 +54,9 @@ impl<T: ISBReader> DynISBReader for T {
     }
     fn pending<'a>(&'a self) -> BoxFuture<'a, Result<Option<usize>>> {
         Box::pin(ISBReader::pending(self))
+    }
+    fn ack_floor<'a>(&'a self) -> BoxFuture<'a, Result<Option<i64>>> {
+        Box::pin(ISBReader::ack_floor(self))
     }
     fn name(&self) -> &'static str {
         ISBReader::name(self)

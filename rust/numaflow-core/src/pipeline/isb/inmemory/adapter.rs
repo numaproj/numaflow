@@ -165,6 +165,10 @@ impl ISBReader for SimpleReaderAdapter {
         self.inner.pending().await.map_err(|e| e.into())
     }
 
+    async fn ack_floor(&self) -> crate::Result<Option<i64>> {
+        Ok(Some(self.inner.ack_floor()))
+    }
+
     fn name(&self) -> &'static str {
         self.inner.name()
     }

@@ -135,6 +135,15 @@ impl ISBWatermarkFetcher {
         watermark
     }
 
+    /// Drops the timeline entries of `from_vertex`'s processors that no unread offset of
+    /// `partition_idx` needs. Every offset up to `ack_floor` must have been acked.
+    pub(crate) fn prune_timelines(&self, from_vertex: &str, partition_idx: u16, ack_floor: i64) {
+        self.processor_managers
+            .get(from_vertex)
+            .unwrap_or_else(|| panic!("invalid from vertex {from_vertex}"))
+            .prune_timelines(partition_idx, ack_floor);
+    }
+
     /// Fetches the head watermark using the watermark fetcher. This returns the minimum
     /// of the head watermarks across all processors for the specified partition.
     /// If `from_vertex` is provided, it fetches the watermark for that specific edge.
@@ -411,7 +420,7 @@ mod tests {
         let processor_name = Bytes::from("processor1");
         let mut processor = Processor::new(processor_name.clone(), Status::Active, &[0], 0);
         let mut timeline = OffsetTimeline::new(10);
-        // fill the timeline so the default entries are trimmed; it covers offsets 100..=109
+        // the timeline covers offsets 100..=109
         for i in 0..10 {
             timeline.put(WMB {
                 watermark: 1000 + i * 100,

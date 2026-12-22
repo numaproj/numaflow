@@ -28,6 +28,14 @@ use crate::watermark::wmb::WMB;
 /// Used for both the refresh loop interval and the liveness threshold.
 const DEFAULT_PROCESSOR_REFRESH_RATE: Duration = Duration::from_secs(5);
 
+/// Max number of entries in the timeline of a partition. A processor publishes a WMB every 100ms by
+/// default, so this is five minutes of backlog before the timeline has to be thinned out.
+const MAX_TIMELINE_ENTRIES: usize = 3000;
+
+/// Number of entries kept when only the head of the timeline is used (source), and number of entries
+/// shown when a processor is logged.
+const RECENT_TIMELINE_ENTRIES: usize = 10;
+
 /// Status of a processor.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Status {
@@ -60,14 +68,25 @@ impl Debug for Processor {
             Status::InActive => "inactive",
         };
 
-        // Get complete timeline for each partition
+        // Get the timeline for each partition
         let mut timeline_parts: Vec<String> = Vec::new();
         for (partition, timeline) in &self.timelines {
-            let entries: Vec<String> = timeline
+            let mut entries: Vec<String> = timeline
                 .entries()
                 .iter()
+                .take(RECENT_TIMELINE_ENTRIES)
                 .map(|wmb| format!("(wm={},off={})", wmb.watermark, wmb.offset))
                 .collect();
+            // The timeline grows with the backlog, so only log the newest entries and the oldest one.
+            let hidden = timeline.entries().len().saturating_sub(entries.len());
+            if hidden > 0
+                && let Some(oldest) = timeline.entries().back()
+            {
+                entries.push(format!(
+                    "..{hidden} more..(wm={},off={})",
+                    oldest.watermark, oldest.offset
+                ));
+            }
             let entries_str = if entries.is_empty() {
                 "empty".to_string()
             } else {
@@ -90,7 +109,7 @@ impl Processor {
     ) -> Self {
         let mut timelines = HashMap::new();
         for &partition in partitions {
-            timelines.insert(partition, OffsetTimeline::new(10));
+            timelines.insert(partition, OffsetTimeline::new(MAX_TIMELINE_ENTRIES));
         }
         Processor {
             name,
@@ -349,7 +368,14 @@ impl ProcessorManager {
                     }
 
                     match vertex_type {
-                        VertexType::Source | VertexType::Sink | VertexType::MapUDF => {
+                        // source only uses the head, and nothing prunes its timelines
+                        VertexType::Source => {
+                            if let Some(timeline) = processor.timelines.get_mut(&wmb.partition) {
+                                timeline.put(wmb);
+                                timeline.truncate(RECENT_TIMELINE_ENTRIES);
+                            }
+                        }
+                        VertexType::Sink | VertexType::MapUDF => {
                             if let Some(timeline) = processor.timelines.get_mut(&wmb.partition) {
                                 timeline.put(wmb);
                             }
@@ -381,6 +407,16 @@ impl ProcessorManager {
                         processor.set_status(Status::Deleted);
                     }
                 }
+            }
+        }
+    }
+
+    /// Prunes the timelines of a partition once every offset up to `ack_floor` has been acked.
+    pub(crate) fn prune_timelines(&self, partition: u16, ack_floor: i64) {
+        let mut processors = self.processors.write().expect("failed to acquire lock");
+        for processor in processors.values_mut() {
+            if let Some(timeline) = processor.timelines.get_mut(&partition) {
+                timeline.prune(ack_floor);
             }
         }
     }

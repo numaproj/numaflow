@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio::task::JoinHandle;
-use tokio::time::{self, Instant};
+use tokio::time::{self, Instant, MissedTickBehavior};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::AbortOnDropHandle;
 
 use crate::Result;
 use crate::config::get_vertex_name;
@@ -43,6 +44,9 @@ use tracing::{error, info, warn};
 
 const ACK_RETRY_INTERVAL: u64 = 100; // ms
 const ACK_RETRY_ATTEMPTS: usize = usize::MAX;
+
+/// How often the watermark timelines are pruned up to the ack floor of the streams being read.
+const TIMELINE_PRUNE_INTERVAL: Duration = Duration::from_secs(5);
 
 /// One ISB buffer read by the [ISBReaderOrchestrator].
 pub(crate) struct ISBStreamReader {
@@ -233,6 +237,15 @@ async fn read_streams<C: NumaflowTypeConfig>(
     cancel: CancellationToken,
     max_watermark_skew_ms: Option<i64>,
 ) -> Result<()> {
+    // Every worker shares the same watermark handle. The task is aborted when the read stops.
+    let _prune_task = workers.first().and_then(|w| w.watermark.clone()).map(|wm| {
+        let readers = workers
+            .iter()
+            .map(|w| (w.stream.clone(), Arc::clone(&w.reader)))
+            .collect();
+        AbortOnDropHandle::new(tokio::spawn(prune_timelines(wm, readers)))
+    });
+
     let result = async {
         'read: loop {
             // cancel is only honored here since the reader is the first block in the chain.
@@ -269,6 +282,31 @@ async fn read_streams<C: NumaflowTypeConfig>(
         );
         cancel.cancel();
     })
+}
+
+/// Periodically drops the watermark timeline entries that the given streams do not need anymore.
+///
+/// It uses the ack floor of the buffer instead of the offsets read by this pod, since a message that
+/// was read by another replica can be redelivered to this one.
+async fn prune_timelines(watermark: ISBWatermarkHandle, readers: Vec<(Stream, ISBReaderRef)>) {
+    let mut ticker = tokio::time::interval(TIMELINE_PRUNE_INTERVAL);
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        ticker.tick().await;
+        for (stream, reader) in &readers {
+            match reader.ack_floor().await {
+                Ok(Some(ack_floor)) => watermark.prune_timelines(stream, ack_floor).await,
+                Ok(None) => {}
+                Err(e) => {
+                    warn!(
+                        ?e,
+                        ?stream,
+                        "Failed to get the ack floor (ignoring, will be retried)"
+                    )
+                }
+            }
+        }
+    }
 }
 
 /// StreamWorker reads one ISB buffer on behalf of the [ISBReaderOrchestrator].
@@ -2654,6 +2692,10 @@ mod duplicate_inflight_tests {
             Ok(Some(0))
         }
 
+        async fn ack_floor(&self) -> Result<Option<i64>> {
+            Ok(None)
+        }
+
         fn name(&self) -> &'static str {
             "scripted"
         }
@@ -2824,7 +2866,7 @@ mod multi_stream_read_tests {
     use crate::typ::WithoutRateLimiter;
     use crate::watermark::isb::wm_publisher::ISBWatermarkPublisher;
     use chrono::{TimeZone, Utc};
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use tokio_stream::StreamExt;
 
     const TO_VERTEX: &str = "merged-reduce";
@@ -2881,7 +2923,8 @@ mod multi_stream_read_tests {
                     event_time: Utc.timestamp_millis_opt(et).unwrap(),
                     id: MessageID {
                         vertex_name: stream.from_vertex.into(),
-                        offset: i.to_string().into(),
+                        // unique across calls, or the buffer would drop it as a duplicate
+                        offset: format!("{et}-{i}").into(),
                         index: i as i32,
                     },
                     ..Default::default()
@@ -2897,6 +2940,330 @@ mod multi_stream_read_tests {
             // the fetcher watches the OT bucket, give it a chance to see every entry
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
+    }
+
+    /// A backlog of `count` messages in one buffer, whose watermarks were all published before
+    /// anything is read. The message at offset `i` has event time `base + i * 1_000`.
+    async fn create_backlog(
+        ot_bucket: &'static str,
+        stream: &Stream,
+        count: i64,
+        tracker: &Tracker,
+        cancel: &CancellationToken,
+    ) -> (InMemoryFactory, ISBWatermarkHandle, i64) {
+        let factory = InMemoryFactory::new();
+        let bucket = BucketConfig {
+            vertex: stream.from_vertex,
+            partitions: vec![0],
+            ot_bucket,
+            delay: None,
+        };
+        let ot_store = factory
+            .create_kv_store(ot_bucket.to_string())
+            .await
+            .unwrap();
+        let mut publisher = ISBWatermarkPublisher::new(
+            format!("{}-0", stream.from_vertex),
+            HashMap::from([(TO_VERTEX, ot_store)]),
+            &[BucketConfig {
+                vertex: TO_VERTEX,
+                ..bucket.clone()
+            }],
+            false,
+        );
+        let base = Utc
+            .with_ymd_and_hms(2024, 1, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        publisher.publish_watermark(stream, 0, base, false).await;
+
+        let watermark_handle = ISBWatermarkHandle::new(
+            "backlog-reduce",
+            0,
+            VertexType::ReduceUDF,
+            &factory,
+            HashMap::new(),
+            &EdgeWatermarkConfig {
+                from_vertex_config: vec![bucket],
+                to_vertex_config: vec![],
+            },
+            &[],
+            cancel.clone(),
+            None,
+            tracker.clone(),
+        )
+        .await
+        .unwrap();
+
+        let event_times: Vec<i64> = (1..=count).map(|i| base + i * 1_000).collect();
+        // wait for the watcher to start before publishing the rest
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        write_with_watermarks(&factory, &mut publisher, stream, &event_times, cancel).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while watermark_handle
+                .fetch_head_watermark(None, 0)
+                .await
+                .timestamp_millis()
+                != base + count * 1_000
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the timeline did not reach the last message");
+
+        (factory, watermark_handle, base)
+    }
+
+    /// The watermark has to progress while a backlog is read, however old its offsets are compared
+    /// to the head of the timeline.
+    #[tokio::test]
+    async fn watermark_progresses_while_reading_a_backlog() {
+        const COUNT: i64 = 60;
+        let cancel = CancellationToken::new();
+        let tracker = Tracker::new(cancel.clone());
+        let stream = Stream::new("backlog-in-reduce-0", TO_VERTEX, 0).with_from_vertex("in");
+        let (factory, watermark_handle, base) =
+            create_backlog("backlog-in_OT", &stream, COUNT, &tracker, &cancel).await;
+
+        let readers = factory
+            .create_readers(vec![(stream.clone(), reader_config(&stream))], None)
+            .await
+            .unwrap();
+        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::new(
+            components(&tracker, 3, Some(watermark_handle)),
+            readers,
+            None,
+        )
+        .await
+        .unwrap();
+        let (mut rx, handle) = orchestrator
+            .streaming_read(std::slice::from_ref(&stream), cancel.clone())
+            .await
+            .unwrap();
+
+        for i in 1..=COUNT {
+            let read = tokio::time::timeout(Duration::from_secs(5), rx.next())
+                .await
+                .expect("timed out waiting for messages")
+                .expect("stream ended early");
+            let message = read.message();
+            assert_eq!(
+                message.event_time.timestamp_millis(),
+                base + i * 1_000,
+                "messages are read in order"
+            );
+            // the newest watermark published before this message was written
+            assert_eq!(
+                message
+                    .watermark
+                    .expect("watermark is set")
+                    .timestamp_millis(),
+                base + (i - 1) * 1_000,
+                "message {i}"
+            );
+            mark_success!(read);
+        }
+
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
+    }
+
+    /// The timelines are pruned up to the ack floor of the buffer, which is held back by a message
+    /// that is not acked yet even if the ones after it are.
+    #[tokio::test]
+    async fn timelines_are_pruned_up_to_the_ack_floor() {
+        const COUNT: i64 = 30;
+        let cancel = CancellationToken::new();
+        let tracker = Tracker::new(cancel.clone());
+        let stream = Stream::new("prune-in-reduce-0", TO_VERTEX, 0).with_from_vertex("in");
+        let (factory, watermark_handle, base) =
+            create_backlog("prune-in_OT", &stream, COUNT, &tracker, &cancel).await;
+        let reader = factory
+            .create_readers(vec![(stream.clone(), reader_config(&stream))], None)
+            .await
+            .unwrap()
+            .remove(0)
+            .reader;
+
+        // everything is acked except message 20
+        let mut offsets = Vec::new();
+        while offsets.len() < COUNT as usize {
+            let batch = reader
+                .fetch(COUNT as usize, Duration::from_millis(20))
+                .await
+                .unwrap();
+            offsets.extend(batch.into_iter().map(|m| m.offset));
+        }
+        let pending = offsets.remove(19);
+        for offset in &offsets {
+            reader.ack(offset).await.unwrap();
+        }
+        assert_eq!(reader.ack_floor().await.unwrap(), Some(19));
+
+        // the first prune is immediate
+        let _ = tokio::time::timeout(
+            Duration::from_millis(200),
+            prune_timelines(watermark_handle.clone(), vec![(stream.clone(), reader)]),
+        )
+        .await;
+
+        let first = offsets.first().cloned().unwrap();
+        let wm = watermark_handle.fetch_watermark(&stream, first).await;
+        assert_eq!(wm.timestamp_millis(), -1, "acked offsets are pruned");
+        let wm = watermark_handle.fetch_watermark(&stream, pending).await;
+        assert_eq!(wm.timestamp_millis(), base + 19 * 1_000);
+    }
+
+    /// A diamond: two branches with a backlog join on a reduce vertex, and one of the branches has
+    /// two pods. The timelines are pruned while the backlog is read. The watermark has to follow the
+    /// slowest pod up to the end, without going backwards or passing the event time of a message.
+    #[tokio::test]
+    async fn watermark_progresses_when_branches_with_a_backlog_join() {
+        const COUNT: i64 = 40;
+        let cancel = CancellationToken::new();
+        let factory = InMemoryFactory::new();
+        let tracker = Tracker::new(cancel.clone());
+        let base = Utc
+            .with_ymd_and_hms(2024, 1, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+
+        let left = Stream::new("join-left-reduce-0", TO_VERTEX, 0).with_from_vertex("left");
+        let right = Stream::new("join-right-reduce-0", TO_VERTEX, 0).with_from_vertex("right");
+        let mut from_buckets = Vec::new();
+        let mut branches = Vec::new();
+        for (stream, ot_bucket, pods) in [(&left, "join-left_OT", 1), (&right, "join-right_OT", 2)]
+        {
+            let bucket = BucketConfig {
+                vertex: stream.from_vertex,
+                partitions: vec![0],
+                ot_bucket,
+                delay: None,
+            };
+            let ot_store = factory
+                .create_kv_store(ot_bucket.to_string())
+                .await
+                .unwrap();
+            let mut publishers = Vec::new();
+            for pod in 0..pods {
+                let mut publisher = ISBWatermarkPublisher::new(
+                    format!("{}-{pod}", stream.from_vertex),
+                    HashMap::from([(TO_VERTEX, Arc::clone(&ot_store))]),
+                    &[BucketConfig {
+                        vertex: TO_VERTEX,
+                        ..bucket.clone()
+                    }],
+                    false,
+                );
+                publisher.publish_watermark(stream, 0, base, false).await;
+                publishers.push(publisher);
+            }
+            from_buckets.push(bucket);
+            branches.push((stream, publishers));
+        }
+
+        let watermark_handle = ISBWatermarkHandle::new(
+            "join-reduce",
+            0,
+            VertexType::ReduceUDF,
+            &factory,
+            HashMap::new(),
+            &EdgeWatermarkConfig {
+                from_vertex_config: from_buckets,
+                to_vertex_config: vec![],
+            },
+            &[],
+            cancel.clone(),
+            None,
+            tracker.clone(),
+        )
+        .await
+        .unwrap();
+        // wait for the watchers to start before publishing the rest
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        // the pods of a branch take turns to write
+        for i in 1..=COUNT {
+            for (stream, publishers) in &mut branches {
+                let pod = i as usize % publishers.len();
+                let event_time = base + i * 1_000;
+                write_with_watermarks(
+                    &factory,
+                    &mut publishers[pod],
+                    stream,
+                    &[event_time],
+                    &cancel,
+                )
+                .await;
+            }
+        }
+
+        let readers = factory
+            .create_readers(
+                vec![
+                    (left.clone(), reader_config(&left)),
+                    (right.clone(), reader_config(&right)),
+                ],
+                None,
+            )
+            .await
+            .unwrap();
+        let buffers: Vec<_> = readers
+            .iter()
+            .map(|r| (r.stream.clone(), Arc::clone(&r.reader)))
+            .collect();
+        let orchestrator = ISBReaderOrchestrator::<WithoutRateLimiter>::new(
+            components(&tracker, 3, Some(watermark_handle.clone())),
+            readers,
+            None,
+        )
+        .await
+        .unwrap();
+        let (mut rx, handle) = orchestrator
+            .streaming_read(&[left.clone(), right.clone()], cancel.clone())
+            .await
+            .unwrap();
+
+        let mut seen = HashSet::new();
+        let mut current_watermark = i64::MIN;
+        for _ in 0..2 * COUNT {
+            let read = tokio::time::timeout(Duration::from_secs(5), rx.next())
+                .await
+                .expect("timed out waiting for messages")
+                .expect("stream ended early");
+            let message = read.message();
+            let watermark = message
+                .watermark
+                .expect("watermark is set")
+                .timestamp_millis();
+            // the watermark is not known until every branch has been read
+            if seen.len() == buffers.len() {
+                assert!(watermark >= base, "no watermark for {:?}", message.offset);
+            }
+            seen.insert(message.offset.stream());
+            assert!(watermark >= current_watermark, "watermark went backwards");
+            assert!(
+                watermark <= message.event_time.timestamp_millis(),
+                "the reducer would drop the message as late"
+            );
+            current_watermark = watermark;
+            mark_success!(read);
+
+            for (stream, reader) in &buffers {
+                let ack_floor = reader.ack_floor().await.unwrap().unwrap();
+                watermark_handle.prune_timelines(stream, ack_floor).await;
+            }
+        }
+        // the last message of the slowest pod is two behind the last one of its branch
+        assert!(
+            current_watermark >= base + (COUNT - 3) * 1_000,
+            "stopped at {}",
+            current_watermark - base
+        );
+
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
     }
 
     /// The two sides of a reduce join are read from separate buffers. The single output must
