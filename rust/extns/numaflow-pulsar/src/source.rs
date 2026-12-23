@@ -1510,4 +1510,119 @@ mod tests {
         }
         assert_eq!(redelivered.len(), 0);
     }
+
+    /// Calls the broker's admin API and returns once it has answered with success.
+    #[cfg(feature = "pulsar-tests")]
+    fn admin(method: &str, path: &str, body: &str) {
+        use std::io::{Read, Write};
+        let mut admin = std::net::TcpStream::connect("localhost:8080").unwrap();
+        write!(
+            admin,
+            "{method} /admin/v2/{path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut response = String::new();
+        admin.read_to_string(&mut response).unwrap();
+        assert!(
+            response.starts_with("HTTP/1.1 204"),
+            "{method} {path}: {response}"
+        );
+    }
+
+    /// Reads until each of the partitions has delivered a message sent after this was called.
+    #[cfg(feature = "pulsar-tests")]
+    async fn assert_partitions_are_read(source: &PulsarSource, topic: &str, partitions: &[usize]) {
+        // A new client each time, since a deleted partition stops the old one's producer.
+        let client = Pulsar::builder("pulsar://localhost:6650", TokioExecutor)
+            .build()
+            .await
+            .unwrap();
+        let id = uuid::Uuid::new_v4();
+        let mut missing = partitions.to_vec();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !missing.is_empty() {
+            assert!(
+                Instant::now() < deadline,
+                "partitions {missing:?} of {partitions:?} are not read"
+            );
+            // Keep sending: a recreated partition only delivers what is sent after the source
+            // has subscribed to it again.
+            for partition in &missing {
+                client
+                    .send(
+                        format!("{topic}-partition-{partition}"),
+                        format!("{id} {partition}"),
+                    )
+                    .await
+                    .unwrap()
+                    .await
+                    .unwrap();
+            }
+            // Reads can fail while the consumer is being replaced.
+            let Some(Ok(batch)) = source.read_messages().await else {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            };
+            missing.retain(|partition| {
+                let payload = format!("{id} {partition}");
+                !batch.iter().any(|m| m.payload == payload.as_bytes())
+            });
+            let offsets = batch.into_iter().map(|m| m.offset).collect();
+            source.ack_offsets(offsets).await.unwrap();
+        }
+    }
+
+    #[cfg(feature = "pulsar-tests")]
+    #[tokio::test]
+    async fn test_recreated_partition_is_read_again() {
+        let id = uuid::Uuid::new_v4().simple();
+        // The broker must not create the deleted partition again when the client resubscribes.
+        let namespace = format!("public/pulsar_source_{id}");
+        admin("PUT", &format!("namespaces/{namespace}"), "{}");
+        admin(
+            "POST",
+            &format!("namespaces/{namespace}/autoTopicCreation"),
+            r#"{"allowAutoTopicCreation":false}"#,
+        );
+        admin(
+            "PUT",
+            &format!("persistent/{namespace}/topic/partitions"),
+            "3",
+        );
+        let topic = format!("persistent://{namespace}/topic");
+        let source = PulsarSource::new(
+            PulsarSourceConfig {
+                pulsar_server_addr: numaflow_shared::redacted_url::RedactedUrl::parse(
+                    "pulsar://localhost:6650",
+                )
+                .unwrap(),
+                topic: topic.clone(),
+                consumer_name: "test".into(),
+                subscription: "source_subscription".into(),
+                max_unack: 100,
+                dead_letter_policy: None,
+                auth: None,
+                tls: None,
+            },
+            10,
+            Duration::from_millis(500),
+            0,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_partitions_are_read(&source, &topic, &[0, 1, 2]).await;
+
+        let partition = format!("persistent/{namespace}/topic-partition-1");
+        admin("DELETE", &format!("{partition}?force=true"), "");
+        // Long enough for the client to give up on the partition.
+        for _ in 0..10 {
+            let _ = source.read_messages().await;
+        }
+        assert_partitions_are_read(&source, &topic, &[0, 2]).await;
+
+        admin("PUT", &partition, "");
+        assert_partitions_are_read(&source, &topic, &[0, 1, 2]).await;
+    }
 }
