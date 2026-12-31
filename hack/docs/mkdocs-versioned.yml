@@ -1,0 +1,20 @@
+# Overlay applied on top of a release's own mkdocs.yml by publish-versions.sh.
+# It is copied next to that mkdocs.yml, so releases tagged before versioned docs
+# existed get the version selector and banner without changing their tags.
+INHERIT: mkdocs.yml
+site_url: https://numaflow.numaproj.io/
+theme:
+  custom_dir: .docs-overrides
+plugins:
+  - search
+  - mike:
+      # Search engines should index the stable copy of a page, not every version.
+      canonical_version: stable
+extra:
+  version:
+    provider: mike
+    # Every version without this alias shows the "outdated" banner.
+    default: stable
+    alias: true
+  # Release being built, e.g. v1.9.0. Empty for the docs of the main branch.
+  docs_release: !ENV [DOCS_RELEASE, ""]
