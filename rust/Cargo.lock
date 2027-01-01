@@ -2743,6 +2743,7 @@ dependencies = [
  "aws-smithy-types",
  "bytes",
  "chrono",
+ "futures",
  "serde_json",
  "test-log",
  "thiserror 2.0.17",

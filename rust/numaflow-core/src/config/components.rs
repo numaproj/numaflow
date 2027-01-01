@@ -15,6 +15,22 @@ pub(crate) mod ratelimit;
 
 pub(crate) mod reduce;
 
+pub(crate) fn parse_sqs_queue_list(field_name: &str, value: String) -> crate::Result<Vec<String>> {
+    value
+        .split(',')
+        .enumerate()
+        .map(|(idx, name)| {
+            let name = name.trim();
+            if name.is_empty() {
+                return Err(Error::Config(format!(
+                    "{field_name} contains empty queue name at position {idx}"
+                )));
+            }
+            Ok(name.to_string())
+        })
+        .collect()
+}
+
 fn parse_kafka_auth_config(
     auth_config: Option<Box<numaflow_models::models::Sasl>>,
     tls_config: Option<Box<numaflow_models::models::Tls>>,

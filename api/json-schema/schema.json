@@ -22495,7 +22495,11 @@
           "type": "string"
         },
         "queueName": {
-          "description": "QueueName is the name of the SQS queue",
+          "description": "QueueName is the name of the SQS queue. Mutually exclusive with queueNames.",
+          "type": "string"
+        },
+        "queueNames": {
+          "description": "QueueNames is an ordered, comma-separated allowlist of destination queues. A message selects one via user metadata sqs/queue_names; absent selects the first. All queues must live in awsRegion and queueOwnerAWSAccountID. Mutually exclusive with queueName.",
           "type": "string"
         },
         "queueOwnerAWSAccountID": {
@@ -22505,7 +22509,6 @@
       },
       "required": [
         "awsRegion",
-        "queueName",
         "queueOwnerAWSAccountID"
       ],
       "type": "object"

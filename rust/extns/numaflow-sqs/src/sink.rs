@@ -1,28 +1,39 @@
 /// Module for handling AWS SQS sink operations, allowing messages to be sent to SQS queues.
 ///
 /// This module provides functionality to configure and use AWS SQS as a sink for messaging.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use aws_sdk_sqs::Client;
 use aws_sdk_sqs::types::SendMessageBatchRequestEntry;
 use bytes::Bytes;
+use futures::future::try_join_all;
 
 use crate::{
     AssumeRoleConfig, Error, HEADER_DELAY_SECONDS, HEADER_MESSAGE_DEDUPLICATION_ID,
-    HEADER_MESSAGE_GROUP_ID, SqsConfig, SqsSinkError, extract_aws_error,
+    HEADER_MESSAGE_GROUP_ID, SqsConfig, SqsSinkError, extract_aws_error, resolve_queue_url,
 };
 
 pub const SQS_DEFAULT_REGION: &str = "us-west-2";
 
 pub type Result<T> = std::result::Result<T, SqsSinkError>;
 
+/// Destination queues of the sink.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SqsSinkQueues {
+    /// A single queue; routing metadata is ignored.
+    Fixed(&'static str),
+    /// Ordered allowlist selected per message; the first is the default.
+    Routed(Vec<&'static str>),
+}
+
 /// Configuration for the AWS SQS sink.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SqsSinkConfig {
     /// AWS region where the SQS queue is located
     pub region: &'static str,
-    /// Name of the SQS queue
-    pub queue_name: &'static str,
+    /// Destination queues
+    pub queues: SqsSinkQueues,
     /// AWS account ID of the queue owner
     pub queue_owner_aws_account_id: &'static str,
     /// Assume role configuration for AWS credentials
@@ -37,6 +48,8 @@ pub struct SqsSinkMessage {
     pub message_body: Bytes,
     /// Headers for the message
     pub headers: HashMap<String, String>,
+    /// Raw `sqs/queue_names` user metadata value, `None` if absent
+    pub destination: Option<Bytes>,
 }
 
 /// Input for converting a sink message to a batch request entry.
@@ -93,13 +106,23 @@ impl TryFrom<BatchEntryInput> for SendMessageBatchRequestEntry {
     }
 }
 
+/// A resolved destination queue.
+#[derive(Clone)]
+struct SinkQueue {
+    name: &'static str,
+    url: String,
+    client: Client,
+}
+
 /// Main SQS sink client that handles sending messages to SQS.
 #[derive(Clone)]
 pub struct SqsSink {
-    client: Client,
-    queue_url: &'static str,
-    /// The name of the SQS queue, used as a label in metrics.
-    pub queue_name: &'static str,
+    /// Queues in configured order.
+    queues: Vec<SinkQueue>,
+    /// Queue name to position in `queues`.
+    queue_indexes: HashMap<&'static str, usize>,
+    /// False in fixed mode, where routing metadata is ignored.
+    routed: bool,
 }
 
 /// Builder for creating and configuring an SQS sink.
@@ -107,12 +130,16 @@ pub struct SqsSink {
 pub struct SqsSinkBuilder {
     config: SqsSinkConfig,
     client: Option<Client>,
+    /// Test hook: one client per queue, as mock interceptors aren't safe for concurrent requests.
+    clients: Option<Vec<Client>>,
 }
 /// Response from sending a message to SQS.
 #[derive(Debug)]
 pub struct SqsSinkResponse {
     /// ID of the message that was sent
     pub id: String,
+    /// Destination queue, `None` if routing failed
+    pub queue_name: Option<&'static str>,
     /// Status of the send operation
     pub status: Result<()>,
     /// Error code if any
@@ -125,6 +152,7 @@ impl SqsSinkResponse {
     fn success(id: String) -> Self {
         Self {
             id,
+            queue_name: None,
             status: Ok(()),
             code: None,
             sender_fault: None,
@@ -134,6 +162,7 @@ impl SqsSinkResponse {
     fn failure(id: String, message: String, code: String, sender_fault: bool) -> Self {
         Self {
             id,
+            queue_name: None,
             status: Err(SqsSinkError::from(Error::Other(message))),
             code: Some(code),
             sender_fault: Some(sender_fault),
@@ -141,11 +170,20 @@ impl SqsSinkResponse {
     }
 }
 
+/// Result of sending a batch of messages.
+#[derive(Debug)]
+pub struct SqsSinkOutput {
+    /// One response per input message
+    pub responses: Vec<SqsSinkResponse>,
+    /// Queue name and duration of each `SendMessageBatch` request
+    pub publish_latencies: Vec<(&'static str, Duration)>,
+}
+
 impl Default for SqsSinkBuilder {
     fn default() -> Self {
         Self::new(SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "",
+            queues: SqsSinkQueues::Fixed(""),
             queue_owner_aws_account_id: "",
             assume_role_config: None,
         })
@@ -157,6 +195,7 @@ impl SqsSinkBuilder {
         Self {
             config,
             client: None,
+            clients: None,
         }
     }
 
@@ -170,36 +209,77 @@ impl SqsSinkBuilder {
         self
     }
 
+    #[cfg(test)]
+    fn clients(mut self, clients: Vec<Client>) -> Self {
+        self.clients = Some(clients);
+        self
+    }
+
     pub async fn build(self) -> Result<SqsSink> {
-        let sqs_client = match self.client {
-            Some(client) => client,
-            None => crate::create_sqs_client(SqsConfig::Sink(self.config.clone())).await?,
+        let (names, routed) = match &self.config.queues {
+            SqsSinkQueues::Fixed(name) => (std::slice::from_ref(name), false),
+            SqsSinkQueues::Routed(names) => (names.as_slice(), true),
+        };
+        validate_queue_names(names)?;
+
+        let shared_client = match self.client {
+            Some(client) => Some(client),
+            None if self.clients.is_none() => {
+                Some(crate::create_sqs_client(SqsConfig::Sink(self.config.clone())).await?)
+            }
+            None => None,
         };
 
-        let queue_name = self.config.queue_name;
-        let queue_owner_aws_account_id = self.config.queue_owner_aws_account_id;
+        let mut queues = Vec::with_capacity(names.len());
+        let mut queue_indexes = HashMap::with_capacity(names.len());
+        for (index, &name) in names.iter().enumerate() {
+            let client = self
+                .clients
+                .as_ref()
+                .and_then(|clients| clients.get(index))
+                .or(shared_client.as_ref())
+                .cloned()
+                .ok_or_else(|| {
+                    Error::InvalidConfig(format!("missing SQS client for queue {name}"))
+                })?;
 
-        let get_queue_url_output = sqs_client
-            .clone()
-            .get_queue_url()
-            .queue_name(queue_name)
-            .queue_owner_aws_account_id(queue_owner_aws_account_id)
-            .send()
-            .await
-            .map_err(|err| Error::Sqs(extract_aws_error(&err)))?;
+            let url =
+                resolve_queue_url(&client, name, self.config.queue_owner_aws_account_id).await?;
+            tracing::info!(queue_url = url, queue_name = name, "Queue URL found");
 
-        let queue_url = get_queue_url_output
-            .queue_url
-            .ok_or_else(|| Error::Other("Queue URL not found".to_string()))?;
-
-        tracing::info!(queue_url = queue_url.clone(), "Queue URL found");
+            queue_indexes.insert(name, index);
+            queues.push(SinkQueue { name, url, client });
+        }
 
         Ok(SqsSink {
-            client: sqs_client.clone(),
-            queue_url: Box::leak(queue_url.clone().to_string().into_boxed_str()),
-            queue_name: self.config.queue_name,
+            queues,
+            queue_indexes,
+            routed,
         })
     }
+}
+
+fn validate_queue_names(names: &[&str]) -> std::result::Result<(), Error> {
+    if names.is_empty() {
+        return Err(Error::InvalidConfig(
+            "at least one SQS sink queue name must be configured".to_string(),
+        ));
+    }
+
+    let mut seen = HashSet::with_capacity(names.len());
+    for name in names {
+        if name.is_empty() {
+            return Err(Error::InvalidConfig(
+                "SQS queue name must not be empty".to_string(),
+            ));
+        }
+        if !seen.insert(name) {
+            return Err(Error::InvalidConfig(format!(
+                "duplicate SQS queue name: {name}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Maximum number of messages per SQS SendMessageBatch request.
@@ -207,48 +287,117 @@ impl SqsSinkBuilder {
 const SQS_MAX_BATCH_SIZE: usize = 10;
 
 impl SqsSink {
-    /// Sends a batch of messages to the SQS queue.
-    ///
-    /// Returns responses for each message, including success or failure status.
-    /// Messages are automatically chunked into batches of 10 (SQS limit).
-    pub async fn sink_messages(
+    /// Configured queue names, in order.
+    pub fn queue_names(&self) -> Vec<&'static str> {
+        self.queues.iter().map(|queue| queue.name).collect()
+    }
+
+    /// Resolves a raw routing value to a configured queue, or the reason it can't be.
+    pub fn destination_for(
         &self,
-        messages: Vec<SqsSinkMessage>,
-    ) -> Result<Vec<SqsSinkResponse>> {
-        let mut all_responses = Vec::with_capacity(messages.len());
+        destination: Option<&Bytes>,
+    ) -> std::result::Result<&'static str, String> {
+        let default = self.queues.first().map(|queue| queue.name);
+        let value = match destination {
+            Some(value) if self.routed => value,
+            _ => return default.ok_or_else(|| "no SQS queue configured".to_string()),
+        };
 
-        // Chunk messages into batches of SQS_MAX_BATCH_SIZE (10) to comply with SQS limits
-        for chunk in messages.chunks(SQS_MAX_BATCH_SIZE) {
-            let mut entries = Vec::with_capacity(chunk.len());
-            let mut id_correlation = HashMap::with_capacity(chunk.len());
+        let value = std::str::from_utf8(value)
+            .map_err(|_| "sqs/queue_names value is not valid UTF-8".to_string())?
+            .trim();
+        if value.is_empty() {
+            return Err("sqs/queue_names value is empty".to_string());
+        }
 
-            for (index, message) in chunk.iter().enumerate() {
-                let original_id = message.id.clone();
-                let entry: SendMessageBatchRequestEntry = BatchEntryInput {
-                    index,
-                    message: SqsSinkMessage {
-                        id: message.id.clone(),
-                        message_body: message.message_body.clone(),
-                        headers: message.headers.clone(),
-                    },
+        self.queue_indexes
+            .get_key_value(value)
+            .map(|(name, _)| *name)
+            .ok_or_else(|| format!("sqs/queue_names value {value:?} is not listed in queueNames"))
+    }
+
+    /// Sends each message to its destination queue.
+    ///
+    /// Returns one response per message. Queues are sent to concurrently, each in
+    /// sequential batches of 10 (SQS limit); any failed request fails the whole call.
+    pub async fn sink_messages(&self, messages: Vec<SqsSinkMessage>) -> Result<SqsSinkOutput> {
+        let mut responses = Vec::with_capacity(messages.len());
+        let mut grouped: Vec<Vec<SqsSinkMessage>> =
+            self.queues.iter().map(|_| Vec::new()).collect();
+
+        for message in messages {
+            let group = self
+                .destination_for(message.destination.as_ref())
+                .map(|name| self.queue_indexes.get(name).copied());
+            match group {
+                Ok(index) => {
+                    if let Some(group) = index.and_then(|index| grouped.get_mut(index)) {
+                        group.push(message);
+                    }
                 }
-                .try_into()?;
+                Err(reason) => responses.push(SqsSinkResponse::failure(
+                    message.id,
+                    reason,
+                    "InvalidDestination".to_string(),
+                    true,
+                )),
+            }
+        }
+
+        let sent = try_join_all(
+            self.queues
+                .iter()
+                .zip(grouped)
+                .map(|(queue, messages)| queue.send(messages)),
+        )
+        .await?;
+
+        let mut publish_latencies = Vec::new();
+        for output in sent {
+            responses.extend(output.responses);
+            publish_latencies.extend(output.publish_latencies);
+        }
+
+        Ok(SqsSinkOutput {
+            responses,
+            publish_latencies,
+        })
+    }
+}
+
+impl SinkQueue {
+    /// Sends messages to this queue in sequential batches.
+    async fn send(&self, messages: Vec<SqsSinkMessage>) -> Result<SqsSinkOutput> {
+        let mut responses = Vec::with_capacity(messages.len());
+        let mut publish_latencies = Vec::with_capacity(messages.len().div_ceil(SQS_MAX_BATCH_SIZE));
+        let mut messages = messages.into_iter().peekable();
+
+        while messages.peek().is_some() {
+            let mut entries = Vec::with_capacity(SQS_MAX_BATCH_SIZE);
+            let mut id_correlation = HashMap::with_capacity(SQS_MAX_BATCH_SIZE);
+
+            for (index, message) in messages.by_ref().take(SQS_MAX_BATCH_SIZE).enumerate() {
+                let original_id = message.id.clone();
+                let entry: SendMessageBatchRequestEntry =
+                    BatchEntryInput { index, message }.try_into()?;
 
                 id_correlation.insert(entry.id().to_string(), original_id);
                 entries.push(entry);
             }
 
             // on error, we will cascade the error to numaflow core which will initiate a shutdown.
+            let start = Instant::now();
             let output = self
                 .client
                 .send_message_batch()
-                .queue_url(self.queue_url)
+                .queue_url(&self.url)
                 .set_entries(Some(entries))
                 .send()
                 .await
                 .map_err(|e| SqsSinkError::from(Error::Sqs(extract_aws_error(&e))))?;
+            publish_latencies.push((self.name, start.elapsed()));
 
-            let mut responses: Vec<_> = output
+            let mut batch: Vec<_> = output
                 .successful
                 .into_iter()
                 .map(|s| {
@@ -260,7 +409,7 @@ impl SqsSink {
                 })
                 .collect();
 
-            responses.extend(output.failed.into_iter().map(|f| {
+            batch.extend(output.failed.into_iter().map(|f| {
                 SqsSinkResponse::failure(
                     id_correlation
                         .remove(&f.id)
@@ -271,10 +420,16 @@ impl SqsSink {
                 )
             }));
 
-            all_responses.extend(responses);
+            responses.extend(batch.into_iter().map(|response| SqsSinkResponse {
+                queue_name: Some(self.name),
+                ..response
+            }));
         }
 
-        Ok(all_responses)
+        Ok(SqsSinkOutput {
+            responses,
+            publish_latencies,
+        })
     }
 }
 
@@ -289,7 +444,9 @@ mod tests {
 
     use aws_sdk_sqs::types::SendMessageBatchRequestEntry;
 
-    use crate::sink::{BatchEntryInput, SqsSinkBuilder, SqsSinkConfig, SqsSinkMessage};
+    use crate::sink::{
+        BatchEntryInput, SqsSink, SqsSinkBuilder, SqsSinkConfig, SqsSinkMessage, SqsSinkQueues,
+    };
     use crate::source::SQS_DEFAULT_REGION;
     use crate::{
         Error, HEADER_DELAY_SECONDS, HEADER_MESSAGE_DEDUPLICATION_ID, HEADER_MESSAGE_GROUP_ID,
@@ -300,7 +457,7 @@ mod tests {
     async fn test_client_creation_with_defaults() {
         let config = SqsSinkConfig {
             region: "us-west-2",
-            queue_name: "test-queue",
+            queues: SqsSinkQueues::Fixed("test-queue"),
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
         };
@@ -314,7 +471,7 @@ mod tests {
         // test default
         let builder = SqsSinkBuilder::default();
         assert_eq!(builder.config.region, SQS_DEFAULT_REGION);
-        assert_eq!(builder.config.queue_name, "");
+        assert_eq!(builder.config.queues, SqsSinkQueues::Fixed(""));
 
         let queue_url_output = get_queue_url_output();
 
@@ -327,7 +484,7 @@ mod tests {
 
         let config = SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
         };
@@ -339,12 +496,7 @@ mod tests {
         assert!(sink.is_ok());
 
         let sink = sink.unwrap();
-        assert_eq!(
-            sink.queue_url,
-            "https://sqs.us-west-2.amazonaws.com/926113353675/test-q/"
-        );
-
-        assert_eq!(sink.queue_name, "test-q");
+        assert_eq!(sink.queue_names(), vec!["test-q"]);
     }
 
     #[test(tokio::test)]
@@ -362,7 +514,7 @@ mod tests {
 
         let config = SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
         };
@@ -378,12 +530,13 @@ mod tests {
             id: "1".to_string(),
             message_body: Bytes::from("test message"),
             headers: Default::default(),
+            destination: None,
         }];
 
         let result = sink.sink_messages(messages).await;
         assert!(result.is_ok());
 
-        let responses = result.unwrap();
+        let responses = result.unwrap().responses;
         assert_eq!(responses.len(), 1);
         let resp0 = responses.first().expect("Expected response 0");
         assert_eq!(resp0.id, "1");
@@ -407,7 +560,7 @@ mod tests {
 
         let config = SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
         };
@@ -424,18 +577,20 @@ mod tests {
                 id: "1".to_string(),
                 message_body: Bytes::from("test message 1"),
                 headers: Default::default(),
+                destination: None,
             },
             SqsSinkMessage {
                 id: "2".to_string(),
                 message_body: Bytes::from("test message 2"),
                 headers: Default::default(),
+                destination: None,
             },
         ];
 
         let result = sink.sink_messages(messages).await;
         assert!(result.is_ok());
 
-        let responses = result.unwrap();
+        let responses = result.unwrap().responses;
         assert_eq!(responses.len(), 2);
         let resp0 = responses.first().expect("Expected response 0");
         assert_eq!(resp0.id, "1");
@@ -463,7 +618,7 @@ mod tests {
 
         let config = SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
         };
@@ -479,6 +634,7 @@ mod tests {
             id: "1".to_string(),
             message_body: Bytes::from("test message"),
             headers: Default::default(),
+            destination: None,
         }];
 
         let result = sink.sink_messages(messages).await;
@@ -533,7 +689,7 @@ mod tests {
 
         let config = SqsSinkConfig {
             region: SQS_DEFAULT_REGION,
-            queue_name: "test-q",
+            queues: SqsSinkQueues::Fixed("test-q"),
             queue_owner_aws_account_id: "123456789012",
             assume_role_config: None,
         };
@@ -556,6 +712,7 @@ mod tests {
             id: "1".to_string(),
             message_body: Bytes::from("test message"),
             headers,
+            destination: None,
         }];
 
         let result = sink.sink_messages(messages).await;
@@ -568,6 +725,7 @@ mod tests {
             id: "original-id-123".to_string(),
             message_body: Bytes::from("test message body"),
             headers: Default::default(),
+            destination: None,
         };
 
         let input = BatchEntryInput { index: 0, message };
@@ -589,6 +747,7 @@ mod tests {
             id: "test-id".to_string(),
             message_body: Bytes::from("body"),
             headers,
+            destination: None,
         };
 
         let input = BatchEntryInput { index: 0, message };
@@ -606,6 +765,7 @@ mod tests {
             id: "test-id".to_string(),
             message_body: Bytes::from("body"),
             headers,
+            destination: None,
         };
 
         let input = BatchEntryInput { index: 0, message };
@@ -624,6 +784,7 @@ mod tests {
             id: "test-id".to_string(),
             message_body: Bytes::from("body"),
             headers,
+            destination: None,
         };
 
         let input = BatchEntryInput { index: 0, message };
@@ -642,6 +803,7 @@ mod tests {
             id: "test-id".to_string(),
             message_body: Bytes::from("body"),
             headers,
+            destination: None,
         };
 
         let input = BatchEntryInput { index: 0, message };
@@ -662,12 +824,317 @@ mod tests {
             id: "test-id".to_string(),
             message_body: Bytes::from("body"),
             headers,
+            destination: None,
         };
 
         let input = BatchEntryInput { index: 0, message };
         let entry: SendMessageBatchRequestEntry = input.try_into().unwrap();
 
         assert_eq!(entry.message_deduplication_id(), Some("dedup-123"));
+    }
+
+    #[test(tokio::test)]
+    async fn test_build_resolves_all_queue_urls() {
+        let sink = build_routed(vec!["a", "b"]).await.unwrap();
+        assert_eq!(sink.queue_names(), vec!["a", "b"]);
+    }
+
+    #[test(tokio::test)]
+    async fn test_build_fails_if_any_queue_missing() {
+        let missing = mock!(aws_sdk_sqs::Client::get_queue_url)
+            .match_requests(|inp| inp.queue_name() == Some("b"))
+            .then_error(|| {
+                aws_sdk_sqs::operation::get_queue_url::GetQueueUrlError::QueueDoesNotExist(
+                    aws_sdk_sqs::types::error::QueueDoesNotExist::builder().build(),
+                )
+            });
+        let client = mock_client(&[queue_url_rule("a"), missing]);
+
+        let result = SqsSinkBuilder::new(routed_config(vec!["a", "b"]))
+            .client(client)
+            .build()
+            .await;
+
+        let err = result.err().expect("build should fail").to_string();
+        assert!(err.contains("failed to resolve SQS queue \"b\""), "{err}");
+    }
+
+    #[test(tokio::test)]
+    async fn test_build_rejects_empty_and_duplicate_queue_names() {
+        for (names, expected) in [
+            (
+                vec![],
+                "at least one SQS sink queue name must be configured",
+            ),
+            (vec!["a", ""], "SQS queue name must not be empty"),
+            (vec!["a", "a"], "duplicate SQS queue name: a"),
+        ] {
+            let result = SqsSinkBuilder::new(routed_config(names))
+                .client(mock_client(&[queue_url_rule("a")]))
+                .build()
+                .await;
+            let err = result.err().expect("build should fail").to_string();
+            assert!(err.contains(expected), "{err}");
+        }
+    }
+
+    #[test(tokio::test)]
+    async fn test_destination_for_rules() {
+        let sink = build_routed(vec!["orders-out", "refunds-out"])
+            .await
+            .unwrap();
+        let route = |value: &'static [u8]| sink.destination_for(Some(&Bytes::from_static(value)));
+
+        assert_eq!(sink.destination_for(None), Ok("orders-out"));
+        assert_eq!(route(b"refunds-out"), Ok("refunds-out"));
+        assert_eq!(route(b" refunds-out "), Ok("refunds-out"));
+        for empty in [b"".as_slice(), b"  "] {
+            assert_eq!(
+                route(empty),
+                Err("sqs/queue_names value is empty".to_string())
+            );
+        }
+        for unlisted in [b"Refunds-Out".as_slice(), b"orders-out,refunds-out"] {
+            assert!(route(unlisted).unwrap_err().contains("is not listed"));
+        }
+        assert_eq!(
+            route(&[0xff, 0xfe]),
+            Err("sqs/queue_names value is not valid UTF-8".to_string())
+        );
+    }
+
+    #[test(tokio::test)]
+    async fn test_fixed_mode_ignores_destination() {
+        let client = mock_client(&[get_queue_url_output(), get_send_message_output()]);
+        let sink = SqsSinkBuilder::new(SqsSinkConfig {
+            queues: SqsSinkQueues::Fixed("test-q"),
+            ..routed_config(vec![])
+        })
+        .client(client)
+        .build()
+        .await
+        .unwrap();
+
+        let output = sink
+            .sink_messages(vec![message("1", "body", Some("other"))])
+            .await
+            .unwrap();
+
+        let resp = output.responses.first().expect("one response");
+        assert!(resp.status.is_ok());
+        assert_eq!(resp.queue_name, Some("test-q"));
+    }
+
+    #[test(tokio::test)]
+    async fn test_routed_batch_groups_by_queue() {
+        let client_a = mock_client(&[
+            queue_url_rule("a"),
+            send_success_rule("a", 0, 10),
+            send_rule("a", 10, 2, Some(1)),
+        ]);
+        let client_b = mock_client(&[queue_url_rule("b"), send_success_rule("b", 0, 3)]);
+        let sink = SqsSinkBuilder::new(routed_config(vec!["a", "b"]))
+            .clients(vec![client_a, client_b])
+            .build()
+            .await
+            .unwrap();
+
+        let mut messages = Vec::new();
+        for i in 0..12 {
+            messages.push(message(&format!("a-{i}"), &format!("a-{i}"), Some("a")));
+            if i < 3 {
+                messages.push(message(&format!("b-{i}"), &format!("b-{i}"), Some("b")));
+            }
+        }
+        let mut expected: Vec<String> = messages.iter().map(|m| m.id.clone()).collect();
+
+        let output = sink.sink_messages(messages).await.unwrap();
+
+        assert_eq!(output.responses.len(), 15);
+        for resp in &output.responses {
+            // only msg_1 of the second "a" request fails
+            assert_eq!(resp.status.is_err(), resp.id == "a-11");
+            assert_eq!(
+                resp.queue_name.map(|q| &resp.id[..q.len()]),
+                resp.queue_name
+            );
+        }
+        let mut ids: Vec<String> = output.responses.into_iter().map(|r| r.id).collect();
+        ids.sort();
+        expected.sort();
+        assert_eq!(ids, expected);
+
+        let requests = |queue| {
+            output
+                .publish_latencies
+                .iter()
+                .filter(|(name, _)| *name == queue)
+                .count()
+        };
+        assert_eq!((requests("a"), requests("b")), (2, 1));
+    }
+
+    #[test(tokio::test)]
+    async fn test_invalid_destinations_skip_send() {
+        // no send_message_batch rule: any send would fail the call
+        let sink = build_routed(vec!["orders-out", "refunds-out"])
+            .await
+            .unwrap();
+
+        let output = sink
+            .sink_messages(vec![
+                message("1", "body", Some("nope")),
+                message("2", "body", Some("Refunds-Out")),
+                message("3", "body", Some("")),
+            ])
+            .await
+            .unwrap();
+
+        let ids: Vec<&str> = output.responses.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["1", "2", "3"]);
+        for resp in &output.responses {
+            assert!(resp.status.is_err());
+            assert_eq!(resp.code.as_deref(), Some("InvalidDestination"));
+            assert_eq!(resp.sender_fault, Some(true));
+            assert_eq!(resp.queue_name, None);
+        }
+        assert!(output.publish_latencies.is_empty());
+    }
+
+    #[test(tokio::test)]
+    async fn test_empty_batch_returns_ok() {
+        let sink = build_routed(vec!["a", "b"]).await.unwrap();
+
+        let output = sink.sink_messages(vec![]).await.unwrap();
+
+        assert!(output.responses.is_empty());
+        assert!(output.publish_latencies.is_empty());
+    }
+
+    #[test(tokio::test)]
+    async fn test_request_error_on_one_queue_returns_err() {
+        let failing = mock!(aws_sdk_sqs::Client::send_message_batch).then_error(|| {
+            aws_sdk_sqs::operation::send_message_batch::SendMessageBatchError::generic(
+                ErrorMetadata::builder().code("AccessDenied").build(),
+            )
+        });
+        let client_a = mock_client(&[queue_url_rule("a"), send_success_rule("a", 0, 1)]);
+        let client_b = mock_client(&[queue_url_rule("b"), failing]);
+        let sink = SqsSinkBuilder::new(routed_config(vec!["a", "b"]))
+            .clients(vec![client_a, client_b])
+            .build()
+            .await
+            .unwrap();
+
+        let result = sink
+            .sink_messages(vec![
+                message("1", "a-0", Some("a")),
+                message("2", "b-0", Some("b")),
+            ])
+            .await;
+
+        let err = result.expect_err("send should fail").to_string();
+        assert!(err.contains("AccessDenied"), "{err}");
+    }
+
+    fn message(id: &str, body: &str, destination: Option<&str>) -> SqsSinkMessage {
+        SqsSinkMessage {
+            id: id.to_string(),
+            message_body: Bytes::from(body.to_string()),
+            headers: Default::default(),
+            destination: destination.map(|d| Bytes::from(d.to_string())),
+        }
+    }
+
+    fn routed_config(names: Vec<&'static str>) -> SqsSinkConfig {
+        SqsSinkConfig {
+            region: SQS_DEFAULT_REGION,
+            queues: SqsSinkQueues::Routed(names),
+            queue_owner_aws_account_id: "123456789012",
+            assume_role_config: None,
+        }
+    }
+
+    fn mock_client(rules: &[Rule]) -> Client {
+        let interceptor = rules.iter().fold(
+            MockResponseInterceptor::new().rule_mode(RuleMode::MatchAny),
+            |interceptor, rule| interceptor.with_rule(rule),
+        );
+        Client::from_conf(get_test_config_with_interceptor(interceptor))
+    }
+
+    async fn build_routed(names: Vec<&'static str>) -> crate::sink::Result<SqsSink> {
+        let rules: Vec<Rule> = names.iter().map(|name| queue_url_rule(name)).collect();
+        SqsSinkBuilder::new(routed_config(names))
+            .client(mock_client(&rules))
+            .build()
+            .await
+    }
+
+    fn queue_url(queue_name: &str) -> String {
+        format!("https://sqs.us-west-2.amazonaws.com/123456789012/{queue_name}/")
+    }
+
+    fn queue_url_rule(queue_name: &'static str) -> Rule {
+        mock!(aws_sdk_sqs::Client::get_queue_url)
+            .match_requests(move |inp| inp.queue_name() == Some(queue_name))
+            .then_output(move || {
+                aws_sdk_sqs::operation::get_queue_url::GetQueueUrlOutput::builder()
+                    .queue_url(queue_url(queue_name))
+                    .build()
+            })
+    }
+
+    /// Matches a request to `queue_name` starting at body `{queue_name}-{first}`; acks `count` entries.
+    fn send_success_rule(queue_name: &'static str, first: usize, count: usize) -> Rule {
+        send_rule(queue_name, first, count, None)
+    }
+
+    /// Matches one request with bodies `{queue}-{first}..`, in order; entry `failed` is rejected.
+    fn send_rule(
+        queue_name: &'static str,
+        first: usize,
+        count: usize,
+        failed: Option<usize>,
+    ) -> Rule {
+        mock!(aws_sdk_sqs::Client::send_message_batch)
+            .match_requests(move |inp| {
+                inp.queue_url() == Some(queue_url(queue_name).as_str())
+                    && inp
+                        .entries()
+                        .iter()
+                        .map(|entry| entry.message_body().to_string())
+                        .eq((first..first + count).map(|i| format!("{queue_name}-{i}")))
+            })
+            .then_output(move || {
+                let successful = (0..count)
+                    .filter(|i| Some(*i) != failed)
+                    .map(|i| {
+                        aws_sdk_sqs::types::SendMessageBatchResultEntry::builder()
+                            .id(format!("msg_{i}"))
+                            .message_id(format!("msg-id-{i}"))
+                            .md5_of_message_body("dummy")
+                            .build()
+                            .unwrap()
+                    })
+                    .collect();
+                let rejected = failed
+                    .map(|i| {
+                        BatchResultErrorEntry::builder()
+                            .id(format!("msg_{i}"))
+                            .code("InvalidParameterValue")
+                            .sender_fault(true)
+                            .build()
+                            .unwrap()
+                    })
+                    .into_iter()
+                    .collect();
+                aws_sdk_sqs::operation::send_message_batch::SendMessageBatchOutput::builder()
+                    .set_successful(Some(successful))
+                    .set_failed(Some(rejected))
+                    .build()
+                    .unwrap()
+            })
     }
 
     fn get_queue_url_output() -> Rule {

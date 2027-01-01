@@ -5636,8 +5636,7 @@ func schema_pkg_apis_numaflow_v1alpha1_SqsSink(ref common.ReferenceCallback) com
 					},
 					"queueName": {
 						SchemaProps: spec.SchemaProps{
-							Description: "QueueName is the name of the SQS queue",
-							Default:     "",
+							Description: "QueueName is the name of the SQS queue. Mutually exclusive with queueNames.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -5656,8 +5655,15 @@ func schema_pkg_apis_numaflow_v1alpha1_SqsSink(ref common.ReferenceCallback) com
 							Ref:         ref("github.com/numaproj/numaflow/pkg/apis/numaflow/v1alpha1.AWSAssumeRole"),
 						},
 					},
+					"queueNames": {
+						SchemaProps: spec.SchemaProps{
+							Description: "QueueNames is an ordered, comma-separated allowlist of destination queues. A message selects one via user metadata sqs/queue_names; absent selects the first. All queues must live in awsRegion and queueOwnerAWSAccountID. Mutually exclusive with queueName.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 				},
-				Required: []string{"awsRegion", "queueName", "queueOwnerAWSAccountID"},
+				Required: []string{"awsRegion", "queueOwnerAWSAccountID"},
 			},
 		},
 		Dependencies: []string{

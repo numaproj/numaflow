@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::{fmt::Debug, time::Duration};
 
-use super::{get_secret_from_volume, parse_kafka_auth_config};
+use super::{get_secret_from_volume, parse_kafka_auth_config, parse_sqs_queue_list};
 use crate::Result;
 use crate::config::get_vertex_name;
 use crate::error::Error;
@@ -23,22 +23,6 @@ pub(crate) const DEFAULT_GRPC_MAX_MESSAGE_SIZE: usize = 64 * 1024 * 1024; // 64 
 const DEFAULT_SOURCE_SOCKET: &str = "/var/run/numaflow/source.sock";
 const DEFAULT_SOURCE_SERVER_INFO_FILE: &str = "/var/run/numaflow/sourcer-server-info";
 const DEFAULT_SQS_MAX_RECEIVE_COUNT: i32 = 10;
-
-fn parse_sqs_queue_list(field_name: &str, value: String) -> Result<Vec<String>> {
-    value
-        .split(',')
-        .enumerate()
-        .map(|(idx, name)| {
-            let name = name.trim();
-            if name.is_empty() {
-                return Err(Error::Config(format!(
-                    "{field_name} contains empty queue name at position {idx}"
-                )));
-            }
-            Ok(name.to_string())
-        })
-        .collect()
-}
 
 #[derive(Debug, Clone)]
 pub(crate) struct SourceConfig {

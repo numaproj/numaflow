@@ -24,6 +24,7 @@ use tracing::error;
 
 use crate::{
     AssumeRoleConfig, Error, SQS_METADATA_KEY, SqsConfig, SqsSourceError, extract_aws_error,
+    resolve_queue_url,
 };
 
 pub const SQS_DEFAULT_REGION: &str = "us-west-2";
@@ -578,31 +579,6 @@ pub struct SqsSourceBuilder {
     /// shared client, so unit tests may inject one client per queue.
     clients: Option<Vec<Client>>,
     vertex_replica: u16,
-}
-
-async fn resolve_queue_url(
-    client: &Client,
-    queue_name: &str,
-    queue_owner_aws_account_id: &str,
-) -> Result<String> {
-    let output = client
-        .get_queue_url()
-        .queue_name(queue_name)
-        .queue_owner_aws_account_id(queue_owner_aws_account_id)
-        .send()
-        .await
-        .map_err(|err| {
-            Error::Sqs(format!(
-                "failed to resolve SQS queue {queue_name:?}: {}",
-                extract_aws_error(&err)
-            ))
-        })?;
-
-    output.queue_url.ok_or_else(|| {
-        SqsSourceError::from(Error::Other(format!(
-            "SQS queue {queue_name:?} did not return a queue URL"
-        )))
-    })
 }
 
 async fn resolve_dead_letter_queue_arn(

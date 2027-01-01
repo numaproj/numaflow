@@ -4079,11 +4079,12 @@ spec:
                             type: string
                           queueName:
                             type: string
+                          queueNames:
+                            type: string
                           queueOwnerAWSAccountID:
                             type: string
                         required:
                         - awsRegion
-                        - queueName
                         - queueOwnerAWSAccountID
                         type: object
                       udsink:
@@ -5059,11 +5060,12 @@ spec:
                             type: string
                           queueName:
                             type: string
+                          queueNames:
+                            type: string
                           queueOwnerAWSAccountID:
                             type: string
                         required:
                         - awsRegion
-                        - queueName
                         - queueOwnerAWSAccountID
                         type: object
                       udsink:
@@ -5514,11 +5516,12 @@ spec:
                         type: string
                       queueName:
                         type: string
+                      queueNames:
+                        type: string
                       queueOwnerAWSAccountID:
                         type: string
                     required:
                     - awsRegion
-                    - queueName
                     - queueOwnerAWSAccountID
                     type: object
                   udsink:
