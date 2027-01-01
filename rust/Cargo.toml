@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "backoff",
     "numaflow-core",
+    "numaflow-cli",
     "numaflow",
     "numaflow-sideinput",
     "numaflow-daemon",
