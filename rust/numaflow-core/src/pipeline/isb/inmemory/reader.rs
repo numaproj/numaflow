@@ -141,6 +141,11 @@ impl SimpleReader {
         Ok(Some(self.state.read().pending_count()))
     }
 
+    /// Returns the highest sequence up to which every message has been acked.
+    pub fn ack_floor(&self) -> i64 {
+        self.state.read().ack_floor()
+    }
+
     /// Returns the name/identifier of this reader.
     pub fn name(&self) -> &'static str {
         self.name

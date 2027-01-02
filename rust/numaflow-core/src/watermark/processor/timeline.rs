@@ -13,36 +13,30 @@ use crate::watermark::wmb::WMB;
 /// OffsetTimeline is to store the watermark to the offset records. Our list is sorted by event time
 /// from highest to lowest.
 pub(crate) struct OffsetTimeline {
-    /// A fixed-len queue of [WMB]s stored from highest to lowest for fetching the appropriate WM based
-    /// on the input offset. This queue is fixed-len because the consumer should be able to keep up
-    /// with the producer, otherwise the auto-scaler will bring in a new pod. In extreme cases, we can
-    /// see "offset jumping out of the timeline" problem, but we still need not require dynamic length.
-    /// The only other place where we would see the above problem is when we have stopped auto-scaling
-    /// for benchmarking. During benchmarking, we might have const amount of data buffered in the queue
-    /// causing watermark to slow down indefinitely.
+    /// [WMB]s stored from highest to lowest, by watermark and by offset, for fetching the appropriate
+    /// WM based on the input offset. A [WMB] is kept until every offset that needs it has been read,
+    /// see [Self::prune]. Otherwise the offsets of a backlog would be older than the whole timeline
+    /// and have no watermark.
     watermarks: VecDeque<WMB>, // no need to use BTreeSet since it is already sorted
+    /// Max number of entries, so that a backlog which keeps growing cannot use unbounded memory.
+    /// See [Self::thin_out].
     capacity: usize,
 }
 
 impl OffsetTimeline {
     pub(crate) fn new(capacity: usize) -> Self {
-        let mut watermarks = VecDeque::with_capacity(capacity);
-        for _ in 0..capacity {
-            watermarks.push_back(WMB::default());
-        }
-
         OffsetTimeline {
-            watermarks,
+            watermarks: VecDeque::new(),
             capacity,
         }
     }
 
     /// Put inserts the WMB into list. It ensures that the list will remain sorted after the insert.
     pub(crate) fn put(&mut self, node: WMB) {
-        let element_node = self
-            .watermarks
-            .front_mut()
-            .expect("timeline should never be empty");
+        let Some(element_node) = self.watermarks.front_mut() else {
+            self.watermarks.push_front(node);
+            return;
+        };
 
         // Different cases:
         // 1. Watermark is the same but the offset is larger - valid case, since data is moving forward we should store the larger offset
@@ -56,6 +50,15 @@ impl OffsetTimeline {
             node.offset.cmp(&element_node.offset),
         ) {
             (Ordering::Equal, Ordering::Greater) => {
+                // The oldest entry of a watermark serves the lookups and the newest one is the head,
+                // so the ones in between are not needed.
+                if self
+                    .watermarks
+                    .get(1)
+                    .is_some_and(|w| w.watermark == node.watermark)
+                {
+                    self.watermarks.pop_front();
+                }
                 self.watermarks.push_front(node);
             }
             (Ordering::Equal, _) => {
@@ -81,10 +84,35 @@ impl OffsetTimeline {
             }
         }
 
-        // trim the timeline
         if self.watermarks.len() > self.capacity {
-            self.watermarks.pop_back();
+            self.thin_out();
         }
+    }
+
+    /// Drops every other entry, except the head and the oldest one. An offset whose entry is dropped
+    /// falls back to an older one, so its watermark can only get lower, which is always safe.
+    /// Dropping the oldest entries instead would leave the offsets being read without a watermark.
+    fn thin_out(&mut self) {
+        let last = self.watermarks.len().saturating_sub(1);
+        let mut index = 0;
+        self.watermarks.retain(|_| {
+            let keep = index % 2 == 0 || index == last;
+            index += 1;
+            keep
+        });
+    }
+
+    /// Drops the entries that are only needed by offsets up to `ack_floor`, which are all acked and
+    /// will not be read again. The newest entry at or below `ack_floor` is kept, because it is the
+    /// one that the next offsets need.
+    pub(crate) fn prune(&mut self, ack_floor: i64) {
+        let oldest_needed = self.watermarks.partition_point(|w| w.offset > ack_floor);
+        self.watermarks.truncate(oldest_needed + 1);
+    }
+
+    /// Keeps only the newest `len` entries.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.watermarks.truncate(len);
     }
 
     /// GetHeadOffset returns the offset of the head WMB.
@@ -104,16 +132,16 @@ impl OffsetTimeline {
 
     /// GetEventTime returns the event time of the nearest WMB that has an offset less than the input offset.
     pub(crate) fn get_event_time(&self, input_offset: i64) -> i64 {
-        self.watermarks
-            .iter()
-            .find(|w| w.offset < input_offset)
-            .map_or(-1, |w| w.watermark)
+        // The reader of a backlog looks for the oldest entries, so do not scan from the head.
+        let index = self
+            .watermarks
+            .partition_point(|w| w.offset >= input_offset);
+        self.watermarks.get(index).map_or(-1, |w| w.watermark)
     }
 
-    /// Returns an iterator over all valid (non-default) entries in the timeline.
-    /// Entries are returned from highest to lowest watermark.
-    pub(crate) fn entries(&self) -> VecDeque<WMB> {
-        self.watermarks.clone()
+    /// Returns the entries in the timeline, from highest to lowest watermark.
+    pub(crate) fn entries(&self) -> &VecDeque<WMB> {
+        &self.watermarks
     }
 }
 
@@ -464,9 +492,8 @@ mod tests {
         timeline.put(wmb(200, 10));
         assert_eq!(timeline.get_head_offset(), 10);
 
-        // The deque should not have grown beyond the original insertions + capacity defaults.
-        // 2 real entries + 10 initial defaults = 12, but capacity is 10 so trimmed to 10.
-        assert_eq!(timeline.entries().len(), 10);
+        // The deque should not have grown beyond the original insertions.
+        assert_eq!(timeline.entries().len(), 2);
     }
 
     /// Greater watermark, equal offset: the head WMB's watermark is
@@ -495,5 +522,89 @@ mod tests {
         assert_eq!(timeline.get_head_offset(), 10);
         // Deque length should NOT have increased (in-place mutation, no push_front).
         assert_eq!(timeline.entries().len(), len_before);
+    }
+
+    /// The entries of a backlog are kept until they are pruned, so the oldest offset still finds its
+    /// own watermark.
+    #[test]
+    fn test_backlog_is_kept_until_pruned() {
+        let mut timeline = OffsetTimeline::new(1000);
+        for i in 1..=500 {
+            timeline.put(wmb(i * 100, i * 10));
+        }
+        assert_eq!(timeline.entries().len(), 500);
+        assert_eq!(timeline.get_event_time(11), 100);
+
+        timeline.prune(2005);
+        // 2000 is the newest entry at or below the floor, 2006 is the next offset to be read
+        assert_eq!(timeline.entries().len(), 301);
+        assert_eq!(timeline.get_event_time(2006), 20_000);
+        assert_eq!(timeline.get_event_time(5001), 50_000);
+    }
+
+    /// Pruning must not change the watermark of any offset that can still be read.
+    #[test]
+    fn test_prune_keeps_the_watermark_of_unread_offsets() {
+        for ack_floor in -1..=60 {
+            let mut timeline = OffsetTimeline::new(100);
+            for i in 1..=5 {
+                timeline.put(wmb(i * 100, i * 10));
+            }
+            let read = |timeline: &OffsetTimeline| -> Vec<i64> {
+                (ack_floor + 1..=70)
+                    .map(|offset| timeline.get_event_time(offset))
+                    .collect()
+            };
+            let before = read(&timeline);
+            timeline.prune(ack_floor);
+            assert_eq!(read(&timeline), before, "ack floor {ack_floor}");
+            assert_eq!(timeline.get_head_offset(), 50, "the head is always kept");
+        }
+    }
+
+    /// Entries repeating a watermark are merged without changing any lookup, and the head is still
+    /// the last entry.
+    #[test]
+    fn test_same_watermark_entries_are_merged() {
+        let mut timeline = OffsetTimeline::new(100);
+        timeline.put(wmb(100, 5));
+        for offset in 10..=50 {
+            timeline.put(wmb(200, offset));
+        }
+        timeline.put(WMB {
+            idle: true,
+            ..wmb(200, 51)
+        });
+
+        assert_eq!(timeline.entries().len(), 3);
+        assert_eq!(timeline.get_event_time(10), 100);
+        assert_eq!(timeline.get_event_time(11), 200);
+        assert_eq!(timeline.get_event_time(60), 200);
+        assert_eq!(
+            timeline.get_head_wmb(),
+            Some(WMB {
+                idle: true,
+                ..wmb(200, 51)
+            })
+        );
+    }
+
+    /// When the timeline is full, a lookup may return an older watermark but never a newer one, and
+    /// the oldest offset still has one.
+    #[test]
+    fn test_full_timeline_never_returns_a_higher_watermark() {
+        let mut timeline = OffsetTimeline::new(16);
+        for i in 1..=1000 {
+            timeline.put(wmb(i * 100, i * 10));
+            assert!(timeline.entries().len() <= 16);
+            assert_eq!(timeline.get_head_offset(), i * 10);
+        }
+
+        assert_eq!(timeline.get_event_time(11), 100);
+        for offset in 11..=10_010 {
+            let exact = (offset - 1) / 10 * 100;
+            let watermark = timeline.get_event_time(offset);
+            assert!((100..=exact).contains(&watermark), "offset {offset}");
+        }
     }
 }

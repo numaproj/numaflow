@@ -175,6 +175,19 @@ impl JetStreamReader {
             ack_wait,
         })
     }
+
+    async fn consumer_info(&self) -> Result<consumer::Info> {
+        let subject = format!("CONSUMER.INFO.{}.{}", self.stream.name, self.stream.name);
+        self.js_context
+            .request(subject, &json!({}))
+            .await
+            .map_err(|e| {
+                Error::ISB(ISBError::Pending(format!(
+                    "Failed to get consumer info for stream {}: {}",
+                    self.stream.name, e
+                )))
+            })
+    }
 }
 
 impl ISBReader for JetStreamReader {
@@ -266,19 +279,13 @@ impl ISBReader for JetStreamReader {
 
     /// Returns the number of pending messages in the stream.
     async fn pending(&self) -> Result<Option<usize>> {
-        let subject = format!("CONSUMER.INFO.{}.{}", self.stream.name, self.stream.name);
-        let info: consumer::Info =
-            self.js_context
-                .request(subject, &json!({}))
-                .await
-                .map_err(|e| {
-                    Error::ISB(ISBError::Pending(format!(
-                        "Failed to get consumer info for stream {}: {}",
-                        self.stream.name, e
-                    )))
-                })?;
-
+        let info = self.consumer_info().await?;
         Ok(Some(info.num_pending as usize + info.num_ack_pending))
+    }
+
+    async fn ack_floor(&self) -> Result<Option<i64>> {
+        let info = self.consumer_info().await?;
+        Ok(Some(info.ack_floor.stream_sequence as i64))
     }
 
     fn name(&self) -> &'static str {
@@ -562,6 +569,70 @@ mod tests {
         );
 
         context.delete_stream(stream.name).await.unwrap();
+    }
+
+    /// The ack floor stops at the first message that can still be redelivered.
+    #[cfg(feature = "nats-tests")]
+    #[tokio::test]
+    async fn test_ack_floor() {
+        use crate::pipeline::isb::ISBReader;
+
+        let client = async_nats::connect("localhost:4222").await.unwrap();
+        let context = jetstream::new(client);
+
+        let stream = Stream::new("test_ack_floor", "test", 0);
+        let _ = context.delete_stream(stream.name).await;
+        context
+            .get_or_create_stream(stream::Config {
+                name: stream.name.to_string(),
+                subjects: vec![stream.name.to_string()],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        context
+            .create_consumer_on_stream(
+                consumer::Config {
+                    name: Some(stream.name.to_string()),
+                    ack_policy: consumer::AckPolicy::Explicit,
+                    ..Default::default()
+                },
+                stream.name,
+            )
+            .await
+            .unwrap();
+
+        let js_reader = JetStreamReader::new(stream.clone(), context.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(ISBReader::ack_floor(&js_reader).await.unwrap(), Some(0));
+
+        for _ in 0..3 {
+            let message: BytesMut = Message::default().try_into().unwrap();
+            context
+                .publish(stream.name, message.into())
+                .await
+                .unwrap()
+                .await
+                .unwrap();
+        }
+        let messages = js_reader.fetch(3, Duration::from_secs(1)).await.unwrap();
+        let [first, second, third] = messages.as_slice() else {
+            panic!("expected 3 messages, got {}", messages.len());
+        };
+
+        js_reader.ack(&first.offset).await.unwrap();
+        js_reader.ack(&third.offset).await.unwrap();
+        assert_eq!(ISBReader::ack_floor(&js_reader).await.unwrap(), Some(1));
+
+        js_reader.ack(&second.offset).await.unwrap();
+        assert_eq!(ISBReader::ack_floor(&js_reader).await.unwrap(), Some(3));
+
+        context.delete_stream(stream.name).await.unwrap();
+        assert!(
+            ISBReader::ack_floor(&js_reader).await.is_err(),
+            "the consumer does not exist anymore"
+        );
     }
 
     #[cfg(feature = "nats-tests")]

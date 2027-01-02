@@ -66,6 +66,10 @@ pub(crate) trait LocalISBReader: Sync {
     /// Returns `None` if the ISB implementation doesn't support pending counts.
     async fn pending(&self) -> Result<Option<usize>>;
 
+    /// Returns the highest offset up to which every message has been acked by any reader of the
+    /// buffer, so none of them will be read again. None if the ISB does not know it.
+    async fn ack_floor(&self) -> Result<Option<i64>>;
+
     /// Returns the name/identifier of this reader (e.g., stream name).
     fn name(&self) -> &'static str;
 
